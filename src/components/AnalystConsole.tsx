@@ -15,6 +15,7 @@ import { VeroPassMark } from "./VeroPassLogo";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import { RISK_LABELS } from "@/domain/onboarding/labels";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
+import type { SyntheticPublicRecord } from "@/domain/compliance-agent/public-sources";
 import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type ptDict from "@/messages/pt.json";
 
@@ -63,6 +64,24 @@ export function AnalystConsole({
   }, [locale]);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeSource, setActiveSource] = useState<SyntheticPublicRecord | null>(null);
+  const [loadingSourceId, setLoadingSourceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveSource(null);
+  }, [activeCase.profileId]);
+
+  async function handleInspectSource(sourceId: string) {
+    setLoadingSourceId(sourceId);
+    try {
+      const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}`);
+      if (res.ok) {
+        setActiveSource((await res.json()) as SyntheticPublicRecord);
+      }
+    } finally {
+      setLoadingSourceId(null);
+    }
+  }
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -146,12 +165,12 @@ export function AnalystConsole({
           {opinion.summary[locale]}
         </p>
 
-        {/* Step-by-step Agent Execution Trace */}
+        {/* Step-by-step Multi-Agent Execution Trace */}
         <div className="mt-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             {locale === "pt"
-              ? "Rastreio de Execução do Agente (Fontes Públicas FICTÍCIAS)"
-              : "Agent Execution Trace (Synthetic Public Sources)"}
+              ? "Orquestração Multiagente PAUSE (4 Subagentes Especialistas · Bases FICTÍCIAS)"
+              : "PAUSE Multi-Agent Orchestration (4 Specialist Sub-Agents · Synthetic Sources)"}
           </h3>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             {opinion.trace.map((step) => (
@@ -159,9 +178,9 @@ export function AnalystConsole({
                 key={step.step}
                 className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-cyan-300">
-                    #{step.step} · {step.tool}
+                    #{step.step} · {step.agentName}
                   </span>
                   <span
                     className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
@@ -175,6 +194,7 @@ export function AnalystConsole({
                     {step.outcome} · {step.durationMs}ms
                   </span>
                 </div>
+                <p className="mt-1 font-mono text-[10px] text-slate-500">{step.tool}</p>
                 <p className="mt-1 text-[11px] font-medium text-slate-400">
                   {step.sourceLabel}{" "}
                   <span className="rounded bg-white/10 px-1 py-0.5 font-mono text-[9px] text-slate-300">
@@ -221,13 +241,55 @@ export function AnalystConsole({
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
                   {ev.finding[locale]}
                 </p>
-                <p className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-cyan-400">
+                <button
+                  type="button"
+                  onClick={() => void handleInspectSource(ev.sourceId)}
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyan-300 transition hover:bg-cyan-500/20"
+                >
                   <ExternalLink className="h-3 w-3" />
-                  <span className="truncate">{ev.sourceUrl}</span>
-                </p>
+                  <span>
+                    {loadingSourceId === ev.sourceId
+                      ? "..."
+                      : locale === "pt"
+                        ? `Inspecionar dossiê (${ev.sourceUrl})`
+                        : `Inspect source dossier (${ev.sourceUrl})`}
+                  </span>
+                </button>
               </div>
             ))}
           </div>
+
+          {activeSource && (
+            <div
+              data-testid="source-dossier-panel"
+              className="mt-4 rounded-xl border border-cyan-400/40 bg-[#070d1a] p-4"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
+                    {activeSource.syntheticBadge} · {activeSource.publishedAt}
+                  </span>
+                  <h4 className="mt-1.5 text-xs font-bold text-white">
+                    {activeSource.sourceName[locale]}
+                  </h4>
+                  <p className="text-[11px] text-slate-400">{activeSource.publisher[locale]}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSource(null)}
+                  className="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-slate-400 hover:text-white"
+                >
+                  {locale === "pt" ? "Fechar" : "Close"}
+                </button>
+              </div>
+              <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-white/10 bg-slate-950 p-3 font-mono text-[11px] text-emerald-200">
+                {activeSource.rawExcerpt[locale]}
+              </pre>
+              <p className="mt-2.5 text-[11px] leading-relaxed text-amber-200/90">
+                {activeSource.disambiguationNote[locale]}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Explicit PAUSE Uncertainties */}

@@ -48,6 +48,11 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
 
     await expect(page.getByText(/Risco Sugerido: ALTO/)).toBeVisible();
     await expect(page.getByText(/O que NÃO foi possível verificar/)).toBeVisible();
+    await expect(page.getByText("SanctionsPepAgent")).toBeVisible();
+
+    // Clickable evidence source dossier loads real synthetic public record from /api/sources/[id]
+    await page.getByRole("button", { name: /Inspecionar dossiê \(\/api\/sources\/pep-2024-roberto-prado\)/ }).click();
+    await expect(page.getByTestId("source-dossier-panel")).toContainText("PEP-FICT-4491");
 
     await page.getByRole("button", { name: /Reexecutar Agente/ }).click();
     await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();

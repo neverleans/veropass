@@ -132,22 +132,42 @@ Never invent facts outside the evidences above and always emphasize human final 
 }
 
 /**
- * Optionally enhances Natural-Language Vault Search via LLM while preserving
- * strict citations and honest abstention.
+ * Optionally enhances Natural-Language Vault Search via LLM — now unlocked for
+ * ANY free-form question (even when deterministic regexes abstain), grounded strictly
+ * on the client's serialized Vault document extractions and preserving honest abstention.
  */
 export async function maybeEnrichVaultSearch(
   investorCase: InvestorCase,
   query: string,
   baseResult: VaultSearchResponse,
 ): Promise<VaultSearchResponse> {
-  if (getConfiguredLlmProvider() === "none" || !baseResult.answered) return baseResult;
+  if (getConfiguredLlmProvider() === "none") return baseResult;
 
-  const prompt = `Answer strictly using the grounded citations below from synthetic client ${investorCase.code}.
+  const vaultContext = investorCase.documents.map((doc) => ({
+    documentId: doc.documentId,
+    category: doc.category,
+    versions: doc.versions.map((v) => ({
+      version: v.version,
+      fileName: v.fileName,
+      status: v.status,
+      expiresAt: v.expiresAt,
+      extractedFields: v.extractedFields.map((f) => ({
+        key: f.key,
+        value: f.value,
+        matchesForm: f.matchesForm,
+      })),
+    })),
+  }));
+
+  const prompt = `You are a grounded Document Vault Q&A assistant for synthetic investor ${investorCase.code}.
 User query: "${query}"
-Citations: ${JSON.stringify(baseResult.citations)}
-Deterministic baseline answer (PT): "${baseResult.answer.pt}"
+Vault documents (FICTÍCIO): ${JSON.stringify(vaultContext)}
+Baseline deterministic result: ${JSON.stringify(baseResult)}
 Return strict JSON with keys: answered (boolean), answerPt (string), answerEn (string).
-If the citations do not answer the query, set answered=false and abstain honestly.`;
+Rules:
+1. Answer ONLY using facts explicitly present in the Vault documents above.
+2. Cite document version (e.g., v1, v2) when referencing a document.
+3. If the answer is NOT in the Vault documents (e.g., stock prices, weather, investment advice), set answered=false and abstain honestly in both PT and EN.`;
 
   const raw = await callJsonLlm(prompt);
   const parsed = LlmVaultAnswerSchema.safeParse(raw);
