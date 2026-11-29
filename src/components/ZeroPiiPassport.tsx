@@ -12,7 +12,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
+import { MultiCounterpartySimulator } from "./MultiCounterpartySimulator";
 import type { OnChainRegistryStatus } from "@/infrastructure/onchain-anchor";
+import type { MultiCounterpartyBundle } from "@/domain/credentials/counterparties";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import type {
   IssuedSdJwtCredential,
@@ -34,6 +36,7 @@ interface Props {
     onChainCommitmentHash: string;
     syntheticWalletAddress: string;
   }>;
+  onShareMultiCounterparty: () => Promise<MultiCounterpartyBundle>;
   onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
 }
 
@@ -60,6 +63,7 @@ export function ZeroPiiPassport({
   activeCase,
   credential,
   onVerifySelective,
+  onShareMultiCounterparty,
   onNavigateTab,
 }: Props) {
   const [selected, setSelected] = useState<SelectableClaimKey[]>([
@@ -403,6 +407,13 @@ export function ZeroPiiPassport({
           </div>
         </div>
       </section>
+
+      <MultiCounterpartySimulator
+        locale={locale}
+        profileId={activeCase.profileId}
+        credentialId={credential.credentialId}
+        onShareMultiCounterparty={onShareMultiCounterparty}
+      />
     </div>
   );
 }

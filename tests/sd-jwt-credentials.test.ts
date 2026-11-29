@@ -5,6 +5,7 @@ import {
   issueSdJwtCredential,
   verifySelectivePresentation,
 } from "@/domain/credentials/sd-jwt";
+import { verifyAllCounterparties } from "@/domain/credentials/counterparties";
 
 describe("BC4: Zero-PII SD-JWT Verifiable Credentials (Ed25519 / Selective Disclosure)", () => {
   it("issues an Ed25519 SD-JWT, selectively discloses chosen claims, and leaks ZERO PII", async () => {
@@ -43,5 +44,24 @@ describe("BC4: Zero-PII SD-JWT Verifiable Credentials (Ed25519 / Selective Discl
 
     expect(verification.valid).toBe(false);
     expect(verification.error).toContain("Tampered");
+  });
+
+  it("verifies 3 isolated Digital Wealth counterparties (Custodian, Asset Manager, MFO) with ZERO PII exposed", async () => {
+    const cases = createSyntheticCases();
+    const credential = await issueSdJwtCredential(cases["TESTE-001"], "Analista Humana");
+    const bundle = await verifyAllCounterparties(credential);
+
+    expect(bundle.allValid).toBe(true);
+    expect(bundle.zeroPiiAcrossAll).toBe(true);
+    expect(bundle.results).toHaveLength(3);
+
+    const custodian = bundle.results.find((r) => r.counterparty.id === "us-custodian")!;
+    const mfo = bundle.results.find((r) => r.counterparty.id === "mfo-advisor")!;
+    expect(Object.keys(custodian.verification.disclosedClaims)).toEqual([
+      "kyc_approved",
+      "sanctions_clear",
+      "tax_residency_declared",
+    ]);
+    expect(Object.keys(mfo.verification.disclosedClaims)).toEqual(["kyc_approved", "over_18"]);
   });
 });

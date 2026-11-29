@@ -66,6 +66,11 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await page.getByRole("button", { name: /Inspecionar contrato Solidity/ }).click();
     await expect(page.getByText(/contract EligibilityRegistry/)).toBeVisible();
 
+    // Share reusable Zero-PII Passport across 3 Digital Wealth counterparties (glina.tech thesis)
+    await page.getByRole("button", { name: /Compartilhar Passaporte com 3 Contrapartes/ }).click();
+    await expect(page.getByTestId("multi-counterparty-results")).toContainText("zeroPiiAcrossAll: true");
+    await expect(page.getByTestId("multi-counterparty-results")).toContainText("Apex Global Custodian");
+
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await expect(page.getByText("International Onboarding in 5 Minutes")).toBeVisible();
     await expect(page.getByText("Zero-PII Passport (SD-JWT Verifiable Credential)")).toBeVisible();
