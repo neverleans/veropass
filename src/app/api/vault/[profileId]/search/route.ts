@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeProfileAccess, searchVaultNaturalLanguage } from "@/domain/vault/vault-service";
 import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
+import { maybeEnrichVaultSearch } from "@/infrastructure/llm-adapter";
 import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
 
 const SearchSchema = z.object({
@@ -33,6 +34,7 @@ export async function POST(
     return NextResponse.json({ error: "Query must be between 2 and 300 characters" }, { status: 400 });
   }
 
-  const result = searchVaultNaturalLanguage(investorCase, parsed.data.query);
+  const baseResult = searchVaultNaturalLanguage(investorCase, parsed.data.query);
+  const result = await maybeEnrichVaultSearch(investorCase, parsed.data.query, baseResult);
   return NextResponse.json(result);
 }

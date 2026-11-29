@@ -183,6 +183,13 @@ export function appendDocumentVersion(
     sizeBytes: number;
     simulateGoodQuality: boolean;
     investorForm: InvestorCase["form"];
+    ocrConfidence?: number;
+    ocrFields?: Array<{
+      key: string;
+      labelPt: string;
+      labelEn: string;
+      value: string;
+    }>;
   },
 ): VaultDocument[] {
   const nowIso = new Date().toISOString();
@@ -201,46 +208,64 @@ export function appendDocumentVersion(
     );
 
     const extractedFields =
-      category === "proof_of_address"
-        ? input.simulateGoodQuality
-          ? [
+      input.ocrFields && input.ocrFields.length > 0
+        ? input.ocrFields.map((f) => ({
+            key: f.key,
+            label: { pt: f.labelPt, en: f.labelEn },
+            value: f.value,
+            confidence: input.ocrConfidence ?? 0.92,
+            matchesForm:
+              f.key === "cep"
+                ? f.value.replace(/\D/g, "") === input.investorForm.cep.replace(/\D/g, "")
+                : f.key === "cpf"
+                  ? f.value.replace(/\D/g, "") === input.investorForm.cpf.replace(/\D/g, "")
+                  : f.key === "street"
+                    ? f.value
+                        .toLowerCase()
+                        .includes(input.investorForm.street.split(",")[0].toLowerCase().trim())
+                    : true,
+            confirmedByInvestor: true,
+          }))
+        : category === "proof_of_address"
+          ? input.simulateGoodQuality
+            ? [
+                {
+                  key: "street",
+                  label: { pt: "Endereço Extraído", en: "Extracted Address" },
+                  value: `${input.investorForm.street}, ${input.investorForm.city} - ${input.investorForm.state}`,
+                  confidence: 0.97,
+                  matchesForm: true,
+                  confirmedByInvestor: true,
+                },
+                {
+                  key: "cep",
+                  label: { pt: "CEP", en: "Postal Code" },
+                  value: input.investorForm.cep,
+                  confidence: 0.98,
+                  matchesForm: true,
+                  confirmedByInvestor: true,
+                },
+              ]
+            : [
+                {
+                  key: "street",
+                  label: { pt: "Endereço Extraído", en: "Extracted Address" },
+                  value: "[ILEGÍVEL — IMAGEM CORTADA]",
+                  confidence: 0.22,
+                  matchesForm: false,
+                  confirmedByInvestor: false,
+                },
+              ]
+          : [
               {
-                key: "street",
-                label: { pt: "Endereço Extraído", en: "Extracted Address" },
-                value: `${input.investorForm.street}, ${input.investorForm.city} - ${input.investorForm.state}`,
+                key: "fullName",
+                label: { pt: "Nome Completo", en: "Full Name" },
+                value: input.investorForm.fullName,
                 confidence: 0.97,
                 matchesForm: true,
                 confirmedByInvestor: true,
               },
-              {
-                key: "cep",
-                label: { pt: "CEP", en: "Postal Code" },
-                value: input.investorForm.cep,
-                confidence: 0.98,
-                matchesForm: true,
-                confirmedByInvestor: true,
-              },
-            ]
-          : [
-              {
-                key: "street",
-                label: { pt: "Endereço Extraído", en: "Extracted Address" },
-                value: "[ILEGÍVEL — IMAGEM CORTADA]",
-                confidence: 0.22,
-                matchesForm: false,
-                confirmedByInvestor: false,
-              },
-            ]
-        : [
-            {
-              key: "fullName",
-              label: { pt: "Nome Completo", en: "Full Name" },
-              value: input.investorForm.fullName,
-              confidence: 0.97,
-              matchesForm: true,
-              confirmedByInvestor: true,
-            },
-          ];
+            ];
 
     const newVersion: VaultDocumentVersion = {
       versionId: `${doc.documentId}-v${nextVersionNumber}`,
@@ -251,7 +276,7 @@ export function appendDocumentVersion(
       uploadedAt: nowIso,
       expiresAt,
       status: input.simulateGoodQuality ? "ocr_verified" : "rejected",
-      qualityScore: input.simulateGoodQuality ? 0.96 : 0.31,
+      qualityScore: input.ocrConfidence ?? (input.simulateGoodQuality ? 0.96 : 0.31),
       rejectionReason: input.simulateGoodQuality
         ? undefined
         : {

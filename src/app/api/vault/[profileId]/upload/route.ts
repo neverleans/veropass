@@ -16,6 +16,18 @@ const UploadSchema = z.object({
   mimeType: z.string().min(3).max(80),
   sizeBytes: z.number().int().positive(),
   simulateGoodQuality: z.boolean().default(true),
+  ocrEngine: z.enum(["tesseract.js", "synthetic_fallback"]).optional(),
+  ocrConfidence: z.number().min(0).max(1).optional(),
+  ocrFields: z
+    .array(
+      z.object({
+        key: z.string().min(1).max(60),
+        labelPt: z.string().min(1).max(80),
+        labelEn: z.string().min(1).max(80),
+        value: z.string().min(1).max(240),
+      }),
+    )
+    .optional(),
 });
 
 export async function POST(
@@ -62,6 +74,8 @@ export async function POST(
       sizeBytes: parsed.data.sizeBytes,
       simulateGoodQuality: parsed.data.simulateGoodQuality,
       investorForm: investorCase.form,
+      ocrConfidence: parsed.data.ocrConfidence,
+      ocrFields: parsed.data.ocrFields,
     },
   );
 

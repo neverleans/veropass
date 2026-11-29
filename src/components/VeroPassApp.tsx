@@ -27,6 +27,7 @@ import type {
   SdJwtVerificationResult,
   SelectableClaimKey,
 } from "@/domain/credentials/sd-jwt";
+import type { BrowserOcrDraftField } from "@/infrastructure/browser-ocr";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { VaultWorkspace } from "./VaultWorkspace";
 import { AnalystConsole } from "./AnalystConsole";
@@ -95,8 +96,25 @@ export function VeroPassApp() {
   useEffect(() => {
     const sid = getOrCreateBrowserSessionId();
     setSessionId(sid);
+    if (typeof window !== "undefined") {
+      const savedProfile = window.sessionStorage.getItem("veropass_active_profile");
+      if (savedProfile === "TESTE-001" || savedProfile === "TESTE-002" || savedProfile === "TESTE-003") {
+        setProfileId(savedProfile);
+        void fetchState(savedProfile, sid);
+        return;
+      }
+    }
     void fetchState(profileId, sid);
-  }, [fetchState, profileId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (sessionId === "init") return;
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("veropass_active_profile", profileId);
+    }
+    void fetchState(profileId, sessionId);
+  }, [fetchState, profileId, sessionId]);
 
   async function handleResetDemo() {
     await fetch("/api/demo/reset", {
@@ -133,6 +151,9 @@ export function VeroPassApp() {
     mimeType: string;
     sizeBytes: number;
     simulateGoodQuality: boolean;
+    ocrEngine?: "tesseract.js" | "synthetic_fallback";
+    ocrConfidence?: number;
+    ocrFields?: BrowserOcrDraftField[];
   }) {
     await fetch(`/api/vault/${profileId}/upload`, {
       method: "POST",
@@ -189,6 +210,17 @@ export function VeroPassApp() {
         "x-actor-role": "analyst",
       },
       body: JSON.stringify(payload),
+    });
+    await fetchState(profileId, sessionId);
+  }
+
+  async function handleRefreshAgent() {
+    await fetch(`/api/compliance/${profileId}/refresh`, {
+      method: "POST",
+      headers: {
+        "x-veropass-session": sessionId,
+        "x-actor-role": "analyst",
+      },
     });
     await fetchState(profileId, sessionId);
   }
@@ -409,6 +441,7 @@ export function VeroPassApp() {
                 auditLog={state.auditLog}
                 auditChainVerification={state.auditChainVerification}
                 onRecordDecision={handleRecordDecision}
+                onRefreshAgent={handleRefreshAgent}
                 onNavigateTab={setTab}
               />
             )}
