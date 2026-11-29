@@ -32,6 +32,10 @@ import {
   DOC_STATUS_LABELS,
   SOURCE_OF_FUNDS_LABELS,
 } from "@/domain/onboarding/labels";
+import {
+  runBrowserOcr,
+  type BrowserOcrDraftField,
+} from "@/infrastructure/browser-ocr";
 import { SyntheticDocPreview } from "./SyntheticDocPreview";
 import type ptDict from "@/messages/pt.json";
 
@@ -55,6 +59,9 @@ interface Props {
     mimeType: string;
     sizeBytes: number;
     simulateGoodQuality: boolean;
+    ocrEngine?: "tesseract.js" | "synthetic_fallback";
+    ocrConfidence?: number;
+    ocrFields?: BrowserOcrDraftField[];
   }) => Promise<void>;
   onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
 }
@@ -82,14 +89,30 @@ export function OnboardingFlow({
   );
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
+  const [pendingOcr, setPendingOcr] = useState<{
+    category: "identity" | "proof_of_address" | "tax_origin" | "contract";
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    engine: "tesseract.js" | "synthetic_fallback";
+    confidence: number;
+    rawTextSnippet: string;
+    fields: BrowserOcrDraftField[];
+  } | null>(null);
 
-  // Sync whenever the judge switches 1-click demo profile
+  // Sync form/metrics when server state updates
   useEffect(() => {
     setForm(activeCase.form);
     setStep(activeCase.currentStep || 1);
     setActiveSeconds(activeCase.metrics.activeUserSeconds);
-    setFeedback(null);
   }, [activeCase.profileId, activeCase.metrics.lastSavedAt]);
+
+  // Clear local feedback & pending OCR only when switching demo profiles
+  useEffect(() => {
+    setFeedback(null);
+    setPendingOcr(null);
+  }, [activeCase.profileId]);
 
   // Live active investor stopwatch (stops once approved/rejected)
   useEffect(() => {
@@ -178,15 +201,56 @@ export function OnboardingFlow({
   ) {
     if (!file) return;
     setBusy(true);
+    setOcrProgress(5);
     try {
-      const simulateCropped = /cortad|crop|blur/i.test(file.name);
-      await onUploadDocument({
+      const result = await runBrowserOcr(
+        file,
+        category,
+        {
+          fullName: form.fullName,
+          cpf: form.cpf,
+          street: `${form.street}, ${form.city} - ${form.state}`,
+          cep: form.cep,
+        },
+        (pct) => setOcrProgress(pct),
+      );
+      setPendingOcr({
         category,
         fileName: `FICTICIO_${file.name}`,
         mimeType: file.type || "application/pdf",
         sizeBytes: Math.max(1024, file.size),
-        simulateGoodQuality: !simulateCropped,
+        engine: result.engine,
+        confidence: result.confidence,
+        rawTextSnippet: result.rawTextSnippet,
+        fields: result.fields,
       });
+    } finally {
+      setOcrProgress(null);
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmPendingOcr() {
+    if (!pendingOcr) return;
+    setBusy(true);
+    try {
+      const simulateCropped = /cortad|crop|blur/i.test(pendingOcr.fileName);
+      await onUploadDocument({
+        category: pendingOcr.category,
+        fileName: pendingOcr.fileName,
+        mimeType: pendingOcr.mimeType,
+        sizeBytes: pendingOcr.sizeBytes,
+        simulateGoodQuality: !simulateCropped,
+        ocrEngine: pendingOcr.engine,
+        ocrConfidence: pendingOcr.confidence,
+        ocrFields: pendingOcr.fields,
+      });
+      setFeedback(
+        locale === "pt"
+          ? `Leitura OCR (${pendingOcr.engine}) confirmada e salva como nova versão no Cofre!`
+          : `OCR extraction (${pendingOcr.engine}) confirmed and saved as a new Vault version!`,
+      );
+      setPendingOcr(null);
     } finally {
       setBusy(false);
     }
@@ -539,9 +603,91 @@ export function OnboardingFlow({
             <div className="space-y-4">
               <p className="text-xs text-slate-300">
                 {locale === "pt"
-                  ? "Leitura automática (OCR) com confirmação do usuário. Envie um novo arquivo para testar o versionamento imutável v1 → v2 (use apenas arquivos sintéticos)."
-                  : "Automated OCR extraction with investor confirmation. Upload a new file to test immutable v1 → v2 versioning (use synthetic files only)."}
+                  ? "Leitura automática real no navegador (Tesseract.js · Apache-2.0) com confirmação editável pelo usuário. Envie um arquivo sintético para testar OCR + versionamento imutável v1 → v2."
+                  : "Real in-browser OCR (Tesseract.js · Apache-2.0) with editable investor confirmation. Upload a synthetic image/PDF to test live OCR + immutable v1 → v2 versioning."}
               </p>
+
+              {ocrProgress !== null && (
+                <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-3.5 text-xs text-cyan-100">
+                  <div className="flex items-center justify-between font-mono">
+                    <span>
+                      {locale === "pt"
+                        ? "Executando OCR no navegador (Tesseract.js)..."
+                        : "Running in-browser OCR (Tesseract.js)..."}
+                    </span>
+                    <span>{ocrProgress}%</span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full bg-cyan-400 transition-all"
+                      style={{ width: `${ocrProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {pendingOcr && (
+                <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/[0.08] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-white">
+                      {locale === "pt"
+                        ? `Confirme os campos lidos por OCR (${pendingOcr.engine} · ${Math.round(pendingOcr.confidence * 100)}%)`
+                        : `Confirm OCR-extracted fields (${pendingOcr.engine} · ${Math.round(pendingOcr.confidence * 100)}%)`}
+                    </p>
+                    <span className="font-mono text-[10px] text-emerald-300">
+                      {pendingOcr.fileName}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-mono text-[10px] text-slate-400">
+                    {pendingOcr.rawTextSnippet}
+                  </p>
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    {pendingOcr.fields.map((field, i) => (
+                      <div key={field.key}>
+                        <label className="block text-[11px] text-slate-300">
+                          {locale === "pt" ? field.labelPt : field.labelEn}
+                        </label>
+                        <input
+                          type="text"
+                          value={field.value}
+                          onChange={(e) =>
+                            setPendingOcr((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    fields: prev.fields.map((f, idx) =>
+                                      idx === i ? { ...f, value: e.target.value } : f,
+                                    ),
+                                  }
+                                : null,
+                            )
+                          }
+                          className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleConfirmPendingOcr()}
+                      className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                    >
+                      {locale === "pt"
+                        ? "Confirmar leitura OCR e salvar versão"
+                        : "Confirm OCR reading & save version"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingOcr(null)}
+                      className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs text-slate-300 hover:text-white"
+                    >
+                      {locale === "pt" ? "Cancelar" : "Cancel"}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 {activeCase.documents.map((doc) => {
                   const latest = doc.versions[doc.versions.length - 1];

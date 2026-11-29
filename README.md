@@ -34,14 +34,22 @@ pnpm dev
 
 Open `http://localhost:3000` — no account creation required. Use the top **1-Click Demo Bar** (`TESTE-001`, `TESTE-002`, `TESTE-003`) to test every path (happy path, cropped-document recovery `v1 → v2`, and PEP/divergence Human-in-the-Loop review + `SD-JWT` Zero-PII credential).
 
-## Quality, Security & License Verification
+## Quality, Security, E2E & License Verification
 
 ```bash
-pnpm audit:licenses   # Blocks any GPL / LGPL / AGPL production dependency
+pnpm audit:licenses   # Blocks any GPL / LGPL / AGPL production dependency (100% MIT / Apache-2.0 / ISC)
 pnpm typecheck        # Strict TypeScript check
-pnpm test             # Domain rules, anti-IDOR 403 security, audit hash integrity & Ed25519 SD-JWT tests
+pnpm test             # 19 unit & server-side security tests (anti-IDOR 403, audit chain, Ed25519 SD-JWT, OCR/LLM fallback)
 pnpm build            # Production Next.js build
+pnpm test:e2e         # Playwright E2E (3 profiles, v1->v2 F5 reload, Anti-IDOR, keyboard W3C WAI & mobile 390x844)
 ```
+
+## Optional Live Integrations (Zero-SPOF Fallback Built-In)
+
+See [`.env.example`](.env.example). The app runs 100% out-of-the-box with zero API keys required (deterministic verified mode), and automatically activates:
+- **In-Browser OCR (`tesseract.js`, Apache-2.0)** when uploading real synthetic image documents (`JPG`/`PNG`/`WebP`) with editable investor confirmation;
+- **LLM Enrichment (`GEMINI_API_KEY` or `OPENAI_API_KEY`)** for the Compliance Agent and Natural-Language Vault Search, silently falling back to the verified deterministic engine if keys are unset or rate-limited;
+- **Base Sepolia On-Chain Bridge (`NEXT_PUBLIC_ELIGIBILITY_REGISTRY_ADDRESS`)** reading live contract deployment status for `contracts/EligibilityRegistry.sol` (`MIT`, Zero-PII).
 
 ## Synthetic Data & Privacy Transparency
 

@@ -40,3 +40,9 @@ jobs:
 
       - name: Production build
         run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Run Playwright E2E, keyboard accessibility & mobile tests
+        run: pnpm test:e2e

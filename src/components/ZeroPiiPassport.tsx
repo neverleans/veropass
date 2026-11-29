@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Code2,
+  ExternalLink,
   EyeOff,
   Fingerprint,
   KeyRound,
@@ -10,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import type { OnChainRegistryStatus } from "@/infrastructure/onchain-anchor";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import type {
   IssuedSdJwtCredential,
@@ -65,12 +68,23 @@ export function ZeroPiiPassport({
     "sanctions_clear",
   ]);
   const [verifying, setVerifying] = useState(false);
+  const [showContract, setShowContract] = useState(false);
+  const [onChainStatus, setOnChainStatus] = useState<OnChainRegistryStatus | null>(null);
   const [proofResult, setProofResult] = useState<{
     presentation: string;
     verification: SdJwtVerificationResult;
     onChainCommitmentHash: string;
     syntheticWalletAddress: string;
   } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/credentials/onchain")
+      .then((r) => (r.ok ? (r.json() as Promise<OnChainRegistryStatus>) : null))
+      .then((data) => {
+        if (data) setOnChainStatus(data);
+      })
+      .catch(() => {});
+  }, []);
 
   function toggleClaim(key: SelectableClaimKey) {
     setSelected((prev) =>
@@ -260,16 +274,57 @@ export function ZeroPiiPassport({
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[11px] text-slate-300">
-                  <p className="font-semibold text-white">
-                    {locale === "pt" ? "Registro On-Chain Zero-PII" : "Zero-PII On-Chain Record"} (
-                    <code className="text-cyan-300">contracts/EligibilityRegistry.sol</code> · MIT)
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-white">
+                      {locale === "pt" ? "Registro On-Chain Zero-PII" : "Zero-PII On-Chain Record"} (
+                      <code className="text-cyan-300">contracts/EligibilityRegistry.sol</code> · MIT)
+                    </p>
+                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300">
+                      {onChainStatus?.mode === "live_testnet"
+                        ? "Base Sepolia LIVE"
+                        : "Base Sepolia · Chain 84532"}
+                    </span>
+                  </div>
                   <p className="mt-1 truncate text-slate-400">
                     wallet: {proofResult.syntheticWalletAddress}
                   </p>
                   <p className="truncate text-emerald-300">
                     eligible: true · commitment: {proofResult.onChainCommitmentHash}
                   </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowContract((v) => !v)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
+                    >
+                      <Code2 className="h-3.5 w-3.5" />
+                      <span>
+                        {showContract
+                          ? locale === "pt"
+                            ? "Ocultar Solidity"
+                            : "Hide Solidity"
+                          : locale === "pt"
+                            ? "Inspecionar contrato Solidity (MIT)"
+                            : "Inspect Solidity contract (MIT)"}
+                      </span>
+                    </button>
+                    {onChainStatus?.explorerUrl && (
+                      <a
+                        href={onChainStatus.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>Basescan</span>
+                      </a>
+                    )}
+                  </div>
+                  {showContract && onChainStatus?.soliditySource && (
+                    <pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-white/10 bg-[#050911] p-2.5 text-[10px] leading-relaxed text-slate-300">
+                      {onChainStatus.soliditySource}
+                    </pre>
+                  )}
                 </div>
               </div>
             )}

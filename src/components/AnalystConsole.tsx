@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Link2,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   XCircle,
@@ -31,6 +32,7 @@ interface Props {
     analystName: string;
     justification: string;
   }) => Promise<void>;
+  onRefreshAgent: () => Promise<void>;
   onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
 }
 
@@ -42,6 +44,7 @@ export function AnalystConsole({
   auditLog,
   auditChainVerification,
   onRecordDecision,
+  onRefreshAgent,
   onNavigateTab,
 }: Props) {
   const [analystName, setAnalystName] = useState("Ana Paula Ribeiro (Compliance)");
@@ -51,6 +54,16 @@ export function AnalystConsole({
       : "Vault evidence and synthetic public sources manually reviewed under PAUSE governance.",
   );
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await onRefreshAgent();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   const riskBadge =
     opinion.suggestedRisk === "high"
@@ -87,19 +100,37 @@ export function AnalystConsole({
               <span className={`rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${riskBadge}`}>
                 {locale === "pt" ? "Risco Sugerido:" : "Suggested Risk:"} {RISK_LABELS[opinion.suggestedRisk][locale]}
               </span>
+              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] text-slate-300">
+                {opinion.engineMode === "llm_assisted"
+                  ? "Engine: LLM-Assisted"
+                  : locale === "pt"
+                    ? "Engine: Determinístico Verificado (Fallback Zero-SPOF)"
+                    : "Engine: Deterministic Verified (Zero-SPOF Fallback)"}
+              </span>
             </div>
             <h2 className="mt-2 font-display text-xl font-semibold text-white">
               {dict.analystTitle}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">{dict.analystSubtitle}</p>
           </div>
-          <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2 text-right font-mono text-xs">
-            <span className="block text-[10px] uppercase text-slate-400">
-              {locale === "pt" ? "Confiança do Agente" : "Agent Confidence"}
-            </span>
-            <span className="text-base font-bold text-emerald-300">
-              {Math.round(opinion.confidenceScore * 100)}%
-            </span>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void handleRefresh()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{locale === "pt" ? "Reexecutar Agente" : "Re-run Agent"}</span>
+            </button>
+            <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2 text-right font-mono text-xs">
+              <span className="block text-[10px] uppercase text-slate-400">
+                {locale === "pt" ? "Confiança do Agente" : "Agent Confidence"}
+              </span>
+              <span className="text-base font-bold text-emerald-300">
+                {Math.round(opinion.confidenceScore * 100)}%
+              </span>
+            </div>
           </div>
         </div>
 
