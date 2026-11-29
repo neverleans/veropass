@@ -6,12 +6,12 @@ import {
   Code2,
   ExternalLink,
   EyeOff,
-  Fingerprint,
   KeyRound,
   Lock,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import type { OnChainRegistryStatus } from "@/infrastructure/onchain-anchor";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import type {
@@ -104,9 +104,9 @@ export function ZeroPiiPassport({
 
   if (!credential) {
     return (
-      <div className="animate-focus-in glass-card rounded-2xl p-8 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-300">
-          <Fingerprint className="h-6 w-6" />
+      <div className="animate-focus-in glass-card-brand rounded-2xl p-8 text-center">
+        <div className="flex justify-center">
+          <VeroPassMark size={54} container decorative className="opacity-85" />
         </div>
         <h2 className="mt-4 font-display text-xl font-semibold text-white">
           {dict.passportTitle}
@@ -152,6 +152,74 @@ export function ZeroPiiPassport({
             <p className="mt-0.5 font-semibold text-emerald-300">
               {credential.onChainCommitmentHash.slice(0, 26)}…
             </p>
+          </div>
+        </div>
+
+        {/* Official VeroPass Zero-PII Digital Investor Pass Card */}
+        <div
+          data-testid="veropass-digital-passport-card"
+          className="vp-passport-surface mt-5 rounded-2xl p-5"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/75 to-cyan-400/65"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-8 -right-6 text-teal-300/[0.07]"
+          >
+            <VeroPassMark size={168} variant="monochrome" decorative />
+          </div>
+
+          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <VeroPassMark size={38} container decorative />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <VeroPassWordmark size="sm" />
+                  <span className="rounded-md border border-teal-400/35 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-teal-200">
+                    {locale === "pt" ? "Passaporte Digital" : "Digital Pass"}
+                  </span>
+                </div>
+                <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                  {locale === "pt"
+                    ? "Credencial Verificável · Divulgação Seletiva Zero-PII"
+                    : "Verifiable Credential · Zero-PII Selective Disclosure"}
+                </p>
+              </div>
+            </div>
+
+            <span className="inline-flex self-start items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200 sm:self-center">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+              <span>{locale === "pt" ? "ELEGÍVEL · ZERO-PII" : "ELIGIBLE · ZERO-PII"}</span>
+            </span>
+          </div>
+
+          <div className="relative z-10 mt-4 grid gap-2.5 border-t border-white/10 pt-3.5 font-mono text-[11px] sm:grid-cols-3">
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                {locale === "pt" ? "Titular Sintético" : "Synthetic Holder"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-white">
+                {activeCase.code} · {locale === "pt" ? "PII Oculto (_sd)" : "PII Hidden (_sd)"}
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                {locale === "pt" ? "Assinatura Criptográfica" : "Cryptographic Signature"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-cyan-200">
+                Ed25519 (EdDSA) · vc+sd-jwt
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                {locale === "pt" ? "Compromisso On-Chain" : "On-Chain Commitment"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-emerald-300">
+                {credential.onChainCommitmentHash.slice(0, 20)}…
+              </span>
+            </div>
           </div>
         </div>
 

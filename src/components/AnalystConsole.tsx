@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Bot,
   CheckCircle2,
   ExternalLink,
   Link2,
@@ -12,6 +11,7 @@ import {
   UserCheck,
   XCircle,
 } from "lucide-react";
+import { VeroPassMark } from "./VeroPassLogo";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import { RISK_LABELS } from "@/domain/onboarding/labels";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
@@ -94,7 +94,7 @@ export function AnalystConsole({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                <Bot className="h-3.5 w-3.5" />
+                <VeroPassMark size={16} variant="compact" decorative />
                 <span>VeroPass Compliance Agent · PAUSE</span>
               </span>
               <span className={`rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${riskBadge}`}>

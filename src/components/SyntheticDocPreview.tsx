@@ -82,6 +82,23 @@ export function SyntheticDocPreview({ kind, fileName, fullName }: Props) {
           {bodyLines[2]}
         </text>
 
+        {/* Subtle VeroPass Verification Seal (Shield-V micro-mark) */}
+        <g transform="translate(324 12) scale(0.36)" opacity="0.88">
+          <path
+            d="M 32 5.5 C 25.4 9.7, 18.2 12.1, 11.4 13.2 C 11.4 29.4, 14.4 45.1, 32 57.6 C 49.6 45.1, 52.6 29.4, 52.6 13.2 C 45.8 12.1, 38.6 9.7, 32 5.5 Z"
+            fill="#0d1628"
+            stroke={accent}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 11 14 L 19 14 L 32 41 L 45 14 L 53 14 L 34.5 54 Q 32 57, 29.5 54 Z"
+            fill={accent}
+            fillOpacity="0.85"
+          />
+          <circle cx="32" cy="23" r="5.5" fill="none" stroke="#e2e8f0" strokeWidth="2.2" />
+        </g>
+
         {/* Visual red tear line for cropped doc */}
         {isCropped && (
           <>
