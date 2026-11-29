@@ -12,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
+import { RISK_LABELS } from "@/domain/onboarding/labels";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
 import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type ptDict from "@/messages/pt.json";
@@ -84,7 +85,7 @@ export function AnalystConsole({
                 <span>VeroPass Compliance Agent · PAUSE</span>
               </span>
               <span className={`rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${riskBadge}`}>
-                {locale === "pt" ? "Risco Sugerido:" : "Suggested Risk:"} {opinion.suggestedRisk}
+                {locale === "pt" ? "Risco Sugerido:" : "Suggested Risk:"} {RISK_LABELS[opinion.suggestedRisk][locale]}
               </span>
             </div>
             <h2 className="mt-2 font-display text-xl font-semibold text-white">
@@ -156,7 +157,7 @@ export function AnalystConsole({
           <h3 className="font-display text-sm font-semibold text-white">
             {locale === "pt"
               ? "Evidências & Links Consultados (FICTÍCIO)"
-              : "Evidences & Consulted Links (FICTÍCIO)"}
+              : "Evidence & Consulted Sources (FICTÍCIO)"}
           </h3>
           <div className="mt-3 space-y-3">
             {opinion.evidences.map((ev) => (
@@ -321,8 +322,12 @@ export function AnalystConsole({
             }`}
           >
             {auditChainVerification.valid
-              ? `CHAIN VALID · ${auditChainVerification.checkedEntries} entries`
-              : "CHAIN TAMPERED"}
+              ? locale === "pt"
+                ? `CADEIA VÁLIDA · ${auditChainVerification.checkedEntries} registros`
+                : `CHAIN VALID · ${auditChainVerification.checkedEntries} entries`
+              : locale === "pt"
+                ? "CADEIA ADULTERADA"
+                : "CHAIN TAMPERED"}
           </span>
         </div>
 

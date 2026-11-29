@@ -182,13 +182,18 @@ export function ZeroPiiPassport({
                 </span>
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2 font-mono text-[11px]">
-                {["CPF", "Nome Completo", "Endereço Residencial"].map((pii) => (
+                {(locale === "pt"
+                  ? ["CPF", "Nome Completo", "Endereço Residencial"]
+                  : ["Tax ID (CPF)", "Full Name", "Residential Address"]
+                ).map((pii) => (
                   <span
                     key={pii}
                     className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-1 text-slate-300"
                   >
                     <Lock className="h-3 w-3 text-cyan-400" />
-                    <span>{pii}: HIDDEN (_sd digest only)</span>
+                    <span>
+                      {pii}: {locale === "pt" ? "OCULTO (apenas digest _sd)" : "HIDDEN (_sd digest only)"}
+                    </span>
                   </span>
                 ))}
               </div>
@@ -256,7 +261,8 @@ export function ZeroPiiPassport({
 
                 <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[11px] text-slate-300">
                   <p className="font-semibold text-white">
-                    Zero-PII On-Chain Record (`contracts/EligibilityRegistry.sol` · MIT)
+                    {locale === "pt" ? "Registro On-Chain Zero-PII" : "Zero-PII On-Chain Record"} (
+                    <code className="text-cyan-300">contracts/EligibilityRegistry.sol</code> · MIT)
                   </p>
                   <p className="mt-1 truncate text-slate-400">
                     wallet: {proofResult.syntheticWalletAddress}

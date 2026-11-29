@@ -27,6 +27,11 @@ import {
   lookupCepOffline,
   validateInvestorForm,
 } from "@/domain/onboarding/validators";
+import {
+  CATEGORY_LABELS,
+  DOC_STATUS_LABELS,
+  SOURCE_OF_FUNDS_LABELS,
+} from "@/domain/onboarding/labels";
 import { SyntheticDocPreview } from "./SyntheticDocPreview";
 import type ptDict from "@/messages/pt.json";
 
@@ -833,14 +838,14 @@ export function OnboardingFlow({
                     value: activeCase.documents
                       .map((d) => {
                         const lv = d.versions[d.versions.length - 1];
-                        return `${d.category} (v${lv.version}: ${lv.status})`;
+                        return `${CATEGORY_LABELS[d.category][locale]} (v${lv.version}: ${DOC_STATUS_LABELS[lv.status][locale]})`;
                       })
                       .join(" · "),
                     targetStep: 3,
                   },
                   {
                     label: locale === "pt" ? "Origem & Aporte" : "Source & Deposit",
-                    value: `${form.sourceOfFunds} · US$ ${form.estimatedInitialDepositUsd.toLocaleString("en-US")}`,
+                    value: `${SOURCE_OF_FUNDS_LABELS[form.sourceOfFunds][locale]} · US$ ${form.estimatedInitialDepositUsd.toLocaleString(locale === "pt" ? "pt-BR" : "en-US")}`,
                     targetStep: 4,
                   },
                   {

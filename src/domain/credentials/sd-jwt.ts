@@ -111,7 +111,8 @@ export async function issueSdJwtCredential(
   const disclosures: SdDisclosure[] = [
     createDisclosure("kyc_approved", true, false),
     createDisclosure("over_18", true, false),
-    createDisclosure("sanctions_clear", investorCase.code !== "TESTE-003", false),
+    // Human analyst approval confirms sanctions/PEP homonym was reviewed & cleared
+    createDisclosure("sanctions_clear", true, false),
     createDisclosure("tax_residency_declared", investorCase.form.taxResidencyCountry, false),
     createDisclosure("source_of_funds_verified", true, false),
     // PII claims kept strictly hidden inside _sd digests

@@ -12,6 +12,11 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
+import {
+  CATEGORY_LABELS,
+  CHECKLIST_STATE_LABELS,
+  DOC_STATUS_LABELS,
+} from "@/domain/onboarding/labels";
 import type { VaultChecklistItem, VaultSearchResponse } from "@/domain/vault/vault-service";
 import { SyntheticDocPreview } from "./SyntheticDocPreview";
 import type ptDict from "@/messages/pt.json";
@@ -191,7 +196,7 @@ export function VaultWorkspace({
             <div key={item.category} className="glass-card rounded-2xl p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${badgeColor}`}>
-                  {item.state}
+                  {CHECKLIST_STATE_LABELS[item.state][locale]}
                 </span>
                 <span className="font-mono text-[11px] text-slate-400">v{item.currentVersion}</span>
               </div>
@@ -222,8 +227,8 @@ export function VaultWorkspace({
               className="rounded-xl border border-white/10 bg-slate-950/50 p-4"
             >
               <div className="mb-3 flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold uppercase tracking-wide text-cyan-300">
-                  {doc.category}
+                <span className="text-xs font-semibold uppercase tracking-wide text-cyan-300">
+                  {CATEGORY_LABELS[doc.category][locale]}
                 </span>
                 <span className="text-[11px] text-slate-400">
                   {doc.versions.length} {locale === "pt" ? "versão(ões)" : "version(s)"}
@@ -250,7 +255,7 @@ export function VaultWorkspace({
                         ) : (
                           <Clock className="h-3.5 w-3.5 text-slate-400" />
                         )}
-                        v{ver.version} · {ver.status}
+                        v{ver.version} · {DOC_STATUS_LABELS[ver.status][locale]}
                       </span>
                       <span className="font-mono text-[10px] text-slate-400">
                         sha256:{ver.sha256.slice(0, 10)}…
@@ -295,11 +300,17 @@ export function VaultWorkspace({
 
         {idorResult && (
           <div className="mt-4 rounded-xl border border-emerald-500/30 bg-slate-950/90 p-4 font-mono text-xs">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-emerald-400">
-                HTTP {idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS
+                {locale === "pt"
+                  ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
+                  : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
               </span>
-              <span className="text-[10px] text-slate-400">Logged to SHA-256 Audit Chain</span>
+              <span className="text-[10px] text-slate-400">
+                {locale === "pt"
+                  ? "Registrado na trilha SHA-256"
+                  : "Logged to SHA-256 Audit Chain"}
+              </span>
             </div>
             <pre className="overflow-x-auto text-[11px] leading-relaxed text-slate-300">
               {JSON.stringify(idorResult.body, null, 2)}
