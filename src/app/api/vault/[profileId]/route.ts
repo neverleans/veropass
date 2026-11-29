@@ -1,31 +1,56 @@
 import { NextResponse } from "next/server";
 import { authorizeProfileAccess, buildVaultChecklist } from "@/domain/vault/vault-service";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
-import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 /**
  * Protected Document Vault Read Endpoint.
- * Enforces strict server-side RBAC + Anti-IDOR checks (04-guia.md L39 & OWASP Authorization).
+ * Enforces HMAC-SHA256 signed session tokens + strict server-side RBAC / Anti-IDOR checks
+ * (04-guia.md L39 & OWASP Authorization Cheat Sheet).
  */
 export async function GET(
   request: Request,
   context: { params: Promise<{ profileId: string }> },
 ) {
   const { profileId } = await context.params;
-  const sessionId = extractSessionId(request.headers);
-  const actor = extractActorSession(request.headers);
-  const session = getOrCreateDemoSession(sessionId);
+  const resolved = resolveAuthenticatedActor(request.headers);
+  const session = getOrCreateDemoSession(resolved.sessionId);
 
-  const auth = authorizeProfileAccess(actor, profileId, "vault_read");
+  if (!resolved.authenticated || !resolved.actor) {
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: "investor",
+      actorName: "Unauthenticated / Forged Token",
+      action: "SECURITY_TAMPERED_TOKEN_BLOCKED",
+      summary: resolved.authErrorReason ?? {
+        pt: "Token ausente ou adulterado bloqueado (401).",
+        en: "Missing or tampered token blocked (401).",
+      },
+    });
+    persistDemoSession(session);
+    return NextResponse.json(
+      {
+        allowed: false,
+        status: 401,
+        code: resolved.authErrorCode,
+        reason: resolved.authErrorReason,
+        attemptedTarget: profileId,
+      },
+      { status: 401 },
+    );
+  }
+
+  const auth = authorizeProfileAccess(resolved.actor, profileId, "vault_read");
   if (!auth.allowed) {
     session.auditLog = appendAuditEntry(session.auditLog, {
-      profileId: actor.profileId ?? profileId,
-      actorRole: actor.role,
-      actorName: actor.displayName,
+      profileId: resolved.actor.profileId ?? profileId,
+      actorRole: resolved.actor.role,
+      actorName: resolved.actor.displayName,
       action: "SECURITY_IDOR_BLOCKED",
       summary: auth.reason,
     });
+    persistDemoSession(session);
     return NextResponse.json(
       {
         allowed: false,
@@ -33,7 +58,11 @@ export async function GET(
         code: auth.code,
         reason: auth.reason,
         attemptedTarget: profileId,
-        actorSession: { role: actor.role, profileId: actor.profileId ?? null },
+        verifiedActorSession: {
+          role: resolved.actor.role,
+          profileId: resolved.actor.profileId ?? null,
+          signatureVerified: "HMAC-SHA256",
+        },
       },
       { status: 403 },
     );

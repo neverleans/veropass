@@ -3,8 +3,8 @@ import { z } from "zod";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
 import { issueSdJwtCredential } from "@/domain/credentials/sd-jwt";
-import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
-import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 const DecisionSchema = z.object({
   decision: z.enum(["approved", "action_required", "rejected"]),
@@ -17,15 +17,21 @@ export async function POST(
   context: { params: Promise<{ profileId: string }> },
 ) {
   const { profileId } = await context.params;
-  const sessionId = extractSessionId(request.headers);
-  const actor = extractActorSession(request.headers);
+  const resolved = resolveAuthenticatedActor(request.headers);
 
-  const auth = authorizeProfileAccess(actor, profileId, "analyst_decision");
+  if (!resolved.authenticated || !resolved.actor) {
+    return NextResponse.json(
+      { code: resolved.authErrorCode, error: resolved.authErrorReason },
+      { status: 401 },
+    );
+  }
+
+  const auth = authorizeProfileAccess(resolved.actor, profileId, "analyst_decision");
   if (!auth.allowed) {
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId);
   const investorCase = session.cases[profileId];
   const opinion = session.opinions[profileId];
   if (!investorCase || !opinion) {
@@ -75,7 +81,23 @@ export async function POST(
         en: `Zero-PII Ed25519 SD-JWT Verifiable Credential issued with commitment ${credential.onChainCommitmentHash.slice(0, 14)}...`,
       },
     });
+  } else if (session.credentials[profileId]) {
+    // Immediate revocation when analyst downgrades or rejects a previously approved investor
+    const revokedId = session.credentials[profileId].credentialId;
+    delete session.credentials[profileId];
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: "analyst",
+      actorName: parsed.data.analystName,
+      action: "SD_JWT_CREDENTIAL_REVOKED",
+      summary: {
+        pt: `Credencial SD-JWT (${revokedId}) revogada imediatamente após mudança de status para '${parsed.data.decision}'.`,
+        en: `SD-JWT credential (${revokedId}) immediately revoked after status changed to '${parsed.data.decision}'.`,
+      },
+    });
   }
+
+  persistDemoSession(session);
 
   return NextResponse.json({
     activeCase: investorCase,

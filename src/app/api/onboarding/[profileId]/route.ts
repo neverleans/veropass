@@ -3,8 +3,12 @@ import { z } from "zod";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { validateInvestorForm } from "@/domain/onboarding/validators";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession, refreshCaseDerivedState } from "@/infrastructure/demo-store";
-import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+import {
+  getOrCreateDemoSession,
+  persistDemoSession,
+  refreshCaseDerivedState,
+} from "@/infrastructure/demo-store";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 const PatchOnboardingSchema = z.object({
   currentStep: z.number().int().min(1).max(6).optional(),
@@ -36,15 +40,21 @@ export async function PATCH(
   context: { params: Promise<{ profileId: string }> },
 ) {
   const { profileId } = await context.params;
-  const sessionId = extractSessionId(request.headers);
-  const actor = extractActorSession(request.headers);
+  const resolved = resolveAuthenticatedActor(request.headers);
 
-  const auth = authorizeProfileAccess(actor, profileId, "vault_write");
+  if (!resolved.authenticated || !resolved.actor) {
+    return NextResponse.json(
+      { code: resolved.authErrorCode, error: resolved.authErrorReason },
+      { status: 401 },
+    );
+  }
+
+  const auth = authorizeProfileAccess(resolved.actor, profileId, "vault_write");
   if (!auth.allowed) {
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -86,7 +96,7 @@ export async function PATCH(
     investorCase.metrics.completedAt = nowIso;
     session.auditLog = appendAuditEntry(session.auditLog, {
       profileId,
-      actorRole: actor.role,
+      actorRole: resolved.actor.role,
       actorName: investorCase.form.fullName,
       action: "ONBOARDING_SUBMITTED",
       summary: {
@@ -97,6 +107,7 @@ export async function PATCH(
   }
 
   refreshCaseDerivedState(session, profileId);
+  persistDemoSession(session);
 
   return NextResponse.json({
     activeCase: investorCase,

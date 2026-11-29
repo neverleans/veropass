@@ -78,6 +78,10 @@ export function ZeroPiiPassport({
   } | null>(null);
 
   useEffect(() => {
+    setProofResult(null);
+  }, [activeCase.profileId, credential?.credentialId]);
+
+  useEffect(() => {
     fetch("/api/credentials/onchain")
       .then((r) => (r.ok ? (r.json() as Promise<OnChainRegistryStatus>) : null))
       .then((data) => {
