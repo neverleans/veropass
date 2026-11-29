@@ -1,0 +1,60 @@
+{
+  "brandTagline": "Onboarding Internacional em 5 Minutos",
+  "hackathonBadge": "HACKLAB GLINA 2026 · DESAFIO 04 · DADOS 100% FICTÍCIOS",
+  "resetDemo": "Apagar dados demo",
+  "resetDone": "Sessão demo limpa e restaurada!",
+  "tabs": {
+    "onboarding": "1. Onboarding (< 5 min)",
+    "vault": "2. Cofre & Busca NL",
+    "analyst": "3. Agente IA & Analista",
+    "passport": "4. Passaporte Zero-PII"
+  },
+  "demoBarTitle": "Perfis Sintéticos de 1 Clique (FICTÍCIO)",
+  "status": {
+    "draft": "Rascunho",
+    "submitted": "Enviado",
+    "under_review": "Em Análise Humana",
+    "action_required": "Pendência Recuperável",
+    "approved": "Aprovado · SD-JWT Emitido",
+    "rejected": "Recusado"
+  },
+  "timers": {
+    "active": "Tempo ativo do investidor",
+    "reviewWait": "Espera simulada de análise",
+    "goal": "Meta: < 5 min"
+  },
+  "steps": [
+    "Identidade",
+    "Endereço",
+    "Documentos & OCR",
+    "Origem & Perfil",
+    "Termos (EN + PT)",
+    "Revisar & Enviar"
+  ],
+  "whyNeeded": "Por que pedimos isso?",
+  "previous": "Voltar",
+  "next": "Continuar",
+  "saveAndSubmit": "Enviar Cadastro para Análise Humana",
+  "autoVsHumanTitle": "Transparência: Automático vs. Decisão Humana",
+  "autoChecks": "Verificado Automaticamente",
+  "humanReview": "Exige Revisão Humana (PAUSE)",
+  "vaultTitle": "Cofre de Documentos Inteligente",
+  "vaultSubtitle": "Classificação, extração OCR, histórico imutável v1 → v2, validade e busca em linguagem natural.",
+  "nlSearchPlaceholder": "Pergunte ao cofre (ex.: qual o endereço do cliente? ou quais docs estão pendentes?)",
+  "nlSearchBtn": "Consultar Cofre",
+  "idorTitle": "Prova Real de Segurança no Servidor (Anti-IDOR · OWASP)",
+  "idorDesc": "Teste real no backend: simula o investidor TESTE-002 tentando ler os documentos de TESTE-001 via GET /api/vault/TESTE-001.",
+  "idorBtn": "Disparar Teste Anti-IDOR Real",
+  "analystTitle": "Agente Autônomo de Parecer + Human-in-the-Loop",
+  "analystSubtitle": "Cruza fontes públicas fictícias com o Cofre, declara incertezas (PAUSE) e exige decisão final humana.",
+  "uncertaintiesTitle": "PAUSE · O que NÃO foi possível verificar (Incertezas Explícitas)",
+  "decisionTitle": "Decisão Final Humana Obrigatória",
+  "approveBtn": "Aprovar & Emitir Passaporte SD-JWT",
+  "requestFixBtn": "Solicitar Reenvio de Documento",
+  "rejectBtn": "Recusar Cadastro",
+  "auditTitle": "Trilha de Auditoria Imutável (SHA-256 Encadeado)",
+  "passportTitle": "Passaporte Zero-PII (Credencial Verificável SD-JWT)",
+  "passportSubtitle": "Divulgação seletiva criptográfica (Ed25519): prove elegibilidade a fundos internacionais sem expor CPF, nome ou endereço.",
+  "verifyBtn": "Gerar & Verificar Prova SD-JWT (Ed25519)",
+  "footerNotice": "Demonstração 100% sintética (FICTÍCIO). Nenhum dado real de pessoas é coletado. Estado volátil isolado por sessão — apague a qualquer momento pelo botão acima."
+}

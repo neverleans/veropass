@@ -1,0 +1,60 @@
+{
+  "brandTagline": "International Onboarding in 5 Minutes",
+  "hackathonBadge": "HACKLAB GLINA 2026 · CHALLENGE 04 · 100% SYNTHETIC DATA",
+  "resetDemo": "Delete demo data",
+  "resetDone": "Demo session wiped and restored!",
+  "tabs": {
+    "onboarding": "1. Onboarding (< 5 min)",
+    "vault": "2. Vault & NL Search",
+    "analyst": "3. AI Agent & Analyst",
+    "passport": "4. Zero-PII Passport"
+  },
+  "demoBarTitle": "1-Click Synthetic Test Profiles (FICTÍCIO)",
+  "status": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "under_review": "Under Human Review",
+    "action_required": "Recoverable Action Required",
+    "approved": "Approved · SD-JWT Issued",
+    "rejected": "Rejected"
+  },
+  "timers": {
+    "active": "Investor active time",
+    "reviewWait": "Simulated review wait",
+    "goal": "Target: < 5 min"
+  },
+  "steps": [
+    "Identity",
+    "Address",
+    "Docs & OCR",
+    "Source of Funds",
+    "Terms (EN + PT)",
+    "Review & Submit"
+  ],
+  "whyNeeded": "Why do we ask for this?",
+  "previous": "Back",
+  "next": "Continue",
+  "saveAndSubmit": "Submit Onboarding for Human Review",
+  "autoVsHumanTitle": "Transparency: Automated Checks vs. Human Decision",
+  "autoChecks": "Verified Automatically",
+  "humanReview": "Requires Human Review (PAUSE)",
+  "vaultTitle": "Intelligent Document Vault",
+  "vaultSubtitle": "Auto-classification, OCR extraction, immutable v1 → v2 history, expiration checklist, and natural-language search.",
+  "nlSearchPlaceholder": "Ask the vault (e.g., what is the client's address? or which docs are pending?)",
+  "nlSearchBtn": "Query Vault",
+  "idorTitle": "Live Server-Side Security Proof (Anti-IDOR · OWASP)",
+  "idorDesc": "Real backend test: simulates investor TESTE-002 attempting to read TESTE-001's vault via GET /api/vault/TESTE-001.",
+  "idorBtn": "Run Live Anti-IDOR Test",
+  "analystTitle": "Autonomous Compliance Opinion Agent + Human-in-the-Loop",
+  "analystSubtitle": "Cross-checks synthetic public sources with Vault extractions, surfaces PAUSE uncertainties, and enforces human sign-off.",
+  "uncertaintiesTitle": "PAUSE · What Could NOT Be Verified (Explicit Uncertainties)",
+  "decisionTitle": "Mandatory Human Final Decision",
+  "approveBtn": "Approve & Issue SD-JWT Passport",
+  "requestFixBtn": "Request Document Resubmission",
+  "rejectBtn": "Reject Application",
+  "auditTitle": "Append-Only Audit Trail (SHA-256 Hash-Chained)",
+  "passportTitle": "Zero-PII Passport (SD-JWT Verifiable Credential)",
+  "passportSubtitle": "Cryptographic selective disclosure (Ed25519): prove investor eligibility to global funds without exposing tax ID, name, or address.",
+  "verifyBtn": "Generate & Verify SD-JWT Proof (Ed25519)",
+  "footerNotice": "100% synthetic demonstration (FICTÍCIO). No real personal data is collected. Session-scoped volatile state — wipe anytime via the top button."
+}

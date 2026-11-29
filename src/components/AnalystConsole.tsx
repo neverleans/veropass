@@ -1,0 +1,354 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  ExternalLink,
+  Link2,
+  ShieldCheck,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
+import type { InvestorCase, Locale } from "@/domain/onboarding/types";
+import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
+import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
+import type ptDict from "@/messages/pt.json";
+
+type Dict = typeof ptDict;
+
+interface Props {
+  locale: Locale;
+  dict: Dict;
+  activeCase: InvestorCase;
+  opinion: ComplianceOpinion;
+  auditLog: AuditLogEntry[];
+  auditChainVerification: { valid: boolean; checkedEntries: number; brokenAtIndex?: number };
+  onRecordDecision: (payload: {
+    decision: "approved" | "action_required" | "rejected";
+    analystName: string;
+    justification: string;
+  }) => Promise<void>;
+  onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
+}
+
+export function AnalystConsole({
+  locale,
+  dict,
+  activeCase,
+  opinion,
+  auditLog,
+  auditChainVerification,
+  onRecordDecision,
+  onNavigateTab,
+}: Props) {
+  const [analystName, setAnalystName] = useState("Ana Paula Ribeiro (Compliance)");
+  const [justification, setJustification] = useState(
+    locale === "pt"
+      ? "Evidências do cofre e fontes públicas fictícias revisadas manualmente conforme protocolo PAUSE."
+      : "Vault evidence and synthetic public sources manually reviewed under PAUSE governance.",
+  );
+  const [submitting, setSubmitting] = useState(false);
+
+  const riskBadge =
+    opinion.suggestedRisk === "high"
+      ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+      : opinion.suggestedRisk === "medium"
+        ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+        : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200";
+
+  async function submitDecision(decision: "approved" | "action_required" | "rejected") {
+    if (justification.trim().length < 5) return;
+    setSubmitting(true);
+    try {
+      await onRecordDecision({
+        decision,
+        analystName: analystName.trim() || "Compliance Analyst",
+        justification: justification.trim(),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-focus-in space-y-6">
+      {/* Header + Risk Opinion Summary */}
+      <section className="glass-card rounded-2xl p-6">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
+                <Bot className="h-3.5 w-3.5" />
+                <span>VeroPass Compliance Agent · PAUSE</span>
+              </span>
+              <span className={`rounded-full border px-3 py-0.5 font-mono text-xs font-bold uppercase ${riskBadge}`}>
+                {locale === "pt" ? "Risco Sugerido:" : "Suggested Risk:"} {opinion.suggestedRisk}
+              </span>
+            </div>
+            <h2 className="mt-2 font-display text-xl font-semibold text-white">
+              {dict.analystTitle}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">{dict.analystSubtitle}</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2 text-right font-mono text-xs">
+            <span className="block text-[10px] uppercase text-slate-400">
+              {locale === "pt" ? "Confiança do Agente" : "Agent Confidence"}
+            </span>
+            <span className="text-base font-bold text-emerald-300">
+              {Math.round(opinion.confidenceScore * 100)}%
+            </span>
+          </div>
+        </div>
+
+        <p className="mt-4 rounded-xl border border-white/10 bg-slate-950/60 p-4 text-sm leading-relaxed text-slate-100">
+          {opinion.summary[locale]}
+        </p>
+
+        {/* Step-by-step Agent Execution Trace */}
+        <div className="mt-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            {locale === "pt"
+              ? "Rastreio de Execução do Agente (Fontes Públicas FICTÍCIAS)"
+              : "Agent Execution Trace (Synthetic Public Sources)"}
+          </h3>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {opinion.trace.map((step) => (
+              <div
+                key={step.step}
+                className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold text-cyan-300">
+                    #{step.step} · {step.tool}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
+                      step.outcome === "clear"
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : step.outcome === "warning"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    {step.outcome} · {step.durationMs}ms
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] font-medium text-slate-400">
+                  {step.sourceLabel}{" "}
+                  <span className="rounded bg-white/10 px-1 py-0.5 font-mono text-[9px] text-slate-300">
+                    {step.syntheticBadge}
+                  </span>
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-200">
+                  {step.detail[locale]}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Evidences + Explicit PAUSE Uncertainties */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <section className="glass-card rounded-2xl p-5 lg:col-span-7">
+          <h3 className="font-display text-sm font-semibold text-white">
+            {locale === "pt"
+              ? "Evidências & Links Consultados (FICTÍCIO)"
+              : "Evidences & Consulted Links (FICTÍCIO)"}
+          </h3>
+          <div className="mt-3 space-y-3">
+            {opinion.evidences.map((ev) => (
+              <div
+                key={ev.id}
+                className="rounded-xl border border-white/10 bg-slate-950/60 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-white">{ev.sourceName}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase ${
+                      ev.severity === "high"
+                        ? "bg-rose-500/20 text-rose-300"
+                        : ev.severity === "warning"
+                          ? "bg-amber-500/20 text-amber-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                    }`}
+                  >
+                    {ev.severity}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {ev.finding[locale]}
+                </p>
+                <p className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] text-cyan-400">
+                  <ExternalLink className="h-3 w-3" />
+                  <span className="truncate">{ev.sourceUrl}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Explicit PAUSE Uncertainties */}
+        <section className="rounded-2xl border border-amber-500/35 bg-amber-500/[0.06] p-5 lg:col-span-5">
+          <div className="flex items-center gap-2 text-amber-300">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <h3 className="font-display text-sm font-semibold text-amber-100">
+              {dict.uncertaintiesTitle}
+            </h3>
+          </div>
+          <ul className="mt-3 space-y-2.5">
+            {opinion.uncertainties.map((item, idx) => (
+              <li
+                key={idx}
+                className="rounded-xl border border-amber-400/20 bg-slate-950/50 p-3 text-xs leading-relaxed text-amber-100/90"
+              >
+                {item[locale]}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 border-t border-amber-400/20 pt-3 text-[11px] leading-relaxed text-amber-200/80">
+            {opinion.pauseDisclaimer[locale]}
+          </p>
+        </section>
+      </div>
+
+      {/* Mandatory Human Final Decision Panel */}
+      <section className="glass-card rounded-2xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <UserCheck className="h-5 w-5 text-emerald-400" />
+            <h3 className="font-display text-base font-semibold text-white">
+              {dict.decisionTitle}
+            </h3>
+          </div>
+          {opinion.humanDecision && (
+            <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+              {locale === "pt" ? "Última decisão:" : "Latest decision:"}{" "}
+              {opinion.humanDecision.decision.toUpperCase()} · {opinion.humanDecision.analystName}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label htmlFor="vp-analyst" className="block text-xs font-medium text-slate-300">
+              {locale === "pt" ? "Analista responsável" : "Responsible analyst"}
+            </label>
+            <input
+              id="vp-analyst"
+              type="text"
+              value={analystName}
+              onChange={(e) => setAnalystName(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="vp-just" className="block text-xs font-medium text-slate-300">
+              {locale === "pt"
+                ? "Justificativa auditável (gravada na trilha SHA-256)"
+                : "Auditable rationale (recorded to SHA-256 chain)"}
+            </label>
+            <input
+              id="vp-just"
+              type="text"
+              value={justification}
+              onChange={(e) => setJustification(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void submitDecision("approved")}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:brightness-110 disabled:opacity-50"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{dict.approveBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void submitDecision("action_required")}
+            className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
+          >
+            <AlertTriangle className="h-4 w-4" />
+            <span>{dict.requestFixBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void submitDecision("rejected")}
+            className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+          >
+            <XCircle className="h-4 w-4" />
+            <span>{dict.rejectBtn}</span>
+          </button>
+
+          {activeCase.status === "approved" && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab("passport")}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>
+                {locale === "pt" ? "Abrir Passaporte Zero-PII →" : "Open Zero-PII Passport →"}
+              </span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Immutable SHA-256 Hash-Chained Audit Log */}
+      <section className="glass-card rounded-2xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Link2 className="h-4 w-4 text-emerald-400" />
+            <h3 className="font-display text-sm font-semibold text-white">{dict.auditTitle}</h3>
+          </div>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+              auditChainVerification.valid
+                ? "border-emerald-500/35 bg-emerald-500/15 text-emerald-300"
+                : "border-rose-500/40 bg-rose-500/15 text-rose-300"
+            }`}
+          >
+            {auditChainVerification.valid
+              ? `CHAIN VALID · ${auditChainVerification.checkedEntries} entries`
+              : "CHAIN TAMPERED"}
+          </span>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
+          {auditLog.map((entry) => (
+            <div
+              key={entry.hash}
+              className="rounded-xl border border-white/10 bg-slate-950/65 p-3 font-mono text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-cyan-300">
+                  #{entry.index} · {entry.action}
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  {entry.actorRole.toUpperCase()} · {entry.actorName}
+                </span>
+              </div>
+              <p className="mt-1 font-sans text-xs text-slate-200">{entry.summary[locale]}</p>
+              <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-500">
+                <span>prev: {entry.previousHash.slice(0, 14)}…</span>
+                <span className="text-emerald-400/90">sha256: {entry.hash.slice(0, 22)}…</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
