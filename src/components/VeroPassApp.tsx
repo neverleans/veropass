@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   FileText,
@@ -77,15 +77,41 @@ export function VeroPassApp() {
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const dict = locale === "pt" ? ptDict : enDict;
+  const tokenCacheRef = useRef<Record<string, string>>({});
+
+  const getSignedToken = useCallback(
+    async (
+      sid: string,
+      role: "investor" | "analyst" | "verifier",
+      targetProfileId?: "TESTE-001" | "TESTE-002" | "TESTE-003",
+    ): Promise<string> => {
+      const cacheKey = `${sid}:${role}:${targetProfileId ?? "global"}`;
+      if (tokenCacheRef.current[cacheKey]) return tokenCacheRef.current[cacheKey];
+      const res = await fetch("/api/demo/session", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-veropass-session": sid,
+        },
+        body: JSON.stringify({ role, profileId: targetProfileId }),
+      });
+      if (!res.ok) throw new Error("Failed to obtain signed demo token");
+      const data = (await res.json()) as { token: string };
+      tokenCacheRef.current[cacheKey] = data.token;
+      return data.token;
+    },
+    [],
+  );
 
   const fetchState = useCallback(
     async (targetProfile: string, sid: string) => {
       try {
         setLoadError(false);
+        const token = await getSignedToken(sid, "analyst");
         const res = await fetch(`/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`, {
           headers: {
             "x-veropass-session": sid,
-            "x-actor-role": "analyst",
+            "x-veropass-token": token,
           },
           cache: "no-store",
         });
@@ -99,7 +125,7 @@ export function VeroPassApp() {
         setLoadError(true);
       }
     },
-    [],
+    [getSignedToken],
   );
 
   useEffect(() => {
@@ -141,13 +167,13 @@ export function VeroPassApp() {
     activeUserSeconds: number;
     submit?: boolean;
   }) {
+    const token = await getSignedToken(sessionId, "investor", profileId);
     await fetch(`/api/onboarding/${profileId}`, {
       method: "PATCH",
       headers: {
         "content-type": "application/json",
         "x-veropass-session": sessionId,
-        "x-actor-role": "investor",
-        "x-actor-profile": profileId,
+        "x-veropass-token": token,
       },
       body: JSON.stringify(payload),
     });
@@ -164,13 +190,13 @@ export function VeroPassApp() {
     ocrConfidence?: number;
     ocrFields?: BrowserOcrDraftField[];
   }) {
+    const token = await getSignedToken(sessionId, "investor", profileId);
     await fetch(`/api/vault/${profileId}/upload`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "x-veropass-session": sessionId,
-        "x-actor-role": "investor",
-        "x-actor-profile": profileId,
+        "x-veropass-token": token,
       },
       body: JSON.stringify(input),
     });
@@ -178,12 +204,13 @@ export function VeroPassApp() {
   }
 
   async function handleSearchVault(query: string): Promise<VaultSearchResponse> {
+    const token = await getSignedToken(sessionId, "analyst");
     const res = await fetch(`/api/vault/${profileId}/search`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "x-veropass-session": sessionId,
-        "x-actor-role": "analyst",
+        "x-veropass-token": token,
       },
       body: JSON.stringify({ query }),
     });
@@ -191,14 +218,29 @@ export function VeroPassApp() {
   }
 
   async function handleRunIdorProof() {
-    // Real live HTTP call: Investor TESTE-002 attempting to access TESTE-001's vault
+    // Real server-signed HMAC-SHA256 token for Investor TESTE-002 attempting to access TESTE-001's vault
+    const investorTwoToken = await getSignedToken(sessionId, "investor", "TESTE-002");
     const res = await fetch("/api/vault/TESTE-001", {
       method: "GET",
       headers: {
         "x-veropass-session": sessionId,
-        "x-actor-role": "investor",
-        "x-actor-profile": "TESTE-002",
-        "x-actor-name": "Carlos Eduardo Mendes (TESTE-002)",
+        "x-veropass-token": investorTwoToken,
+      },
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    await fetchState(profileId, sessionId);
+    return { status: res.status, body };
+  }
+
+  async function handleRunForgedTokenProof() {
+    // Tampered HMAC signature attempting to spoof role=analyst -> MUST be rejected with HTTP 401
+    const investorToken = await getSignedToken(sessionId, "investor", "TESTE-002");
+    const tamperedToken = `${investorToken.slice(0, -4)}AAAA`;
+    const res = await fetch("/api/vault/TESTE-001", {
+      method: "GET",
+      headers: {
+        "x-veropass-session": sessionId,
+        "x-veropass-token": tamperedToken,
       },
     });
     const body = (await res.json()) as Record<string, unknown>;
@@ -211,12 +253,13 @@ export function VeroPassApp() {
     analystName: string;
     justification: string;
   }) {
+    const token = await getSignedToken(sessionId, "analyst");
     await fetch(`/api/compliance/${profileId}/decision`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "x-veropass-session": sessionId,
-        "x-actor-role": "analyst",
+        "x-veropass-token": token,
       },
       body: JSON.stringify(payload),
     });
@@ -224,11 +267,12 @@ export function VeroPassApp() {
   }
 
   async function handleRefreshAgent() {
+    const token = await getSignedToken(sessionId, "analyst");
     await fetch(`/api/compliance/${profileId}/refresh`, {
       method: "POST",
       headers: {
         "x-veropass-session": sessionId,
-        "x-actor-role": "analyst",
+        "x-veropass-token": token,
       },
     });
     await fetchState(profileId, sessionId);
@@ -381,7 +425,7 @@ export function VeroPassApp() {
 
       {/* 4 Bounded Context Navigation Tabs */}
       <nav
-        aria-label="Módulos VeroPass"
+        aria-label={locale === "pt" ? "Módulos VeroPass" : "VeroPass modules"}
         className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4"
       >
         {[
@@ -465,6 +509,7 @@ export function VeroPassApp() {
                 checklist={state.checklist}
                 onSearchVault={handleSearchVault}
                 onRunIdorProof={handleRunIdorProof}
+                onRunForgedTokenProof={handleRunForgedTokenProof}
               />
             )}
 

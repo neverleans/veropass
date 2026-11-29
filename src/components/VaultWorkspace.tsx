@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -30,6 +30,7 @@ interface Props {
   checklist: VaultChecklistItem[];
   onSearchVault: (query: string) => Promise<VaultSearchResponse>;
   onRunIdorProof: () => Promise<{ status: number; body: Record<string, unknown> }>;
+  onRunForgedTokenProof: () => Promise<{ status: number; body: Record<string, unknown> }>;
 }
 
 const SUGGESTED_QUERIES: Record<Locale, string[]> = {
@@ -54,6 +55,7 @@ export function VaultWorkspace({
   checklist,
   onSearchVault,
   onRunIdorProof,
+  onRunForgedTokenProof,
 }: Props) {
   const [query, setQuery] = useState("");
   const [searchResult, setSearchResult] = useState<VaultSearchResponse | null>(null);
@@ -61,9 +63,16 @@ export function VaultWorkspace({
 
   const [idorResult, setIdorResult] = useState<{
     status: number;
+    kind: "idor" | "forged";
     body: Record<string, unknown>;
   } | null>(null);
   const [testingIdor, setTestingIdor] = useState(false);
+
+  // Clear cross-profile ghost results immediately when switching investor profile
+  useEffect(() => {
+    setSearchResult(null);
+    setQuery("");
+  }, [activeCase.profileId]);
 
   async function executeSearch(q: string) {
     if (q.trim().length < 2) return;
@@ -81,7 +90,17 @@ export function VaultWorkspace({
     setTestingIdor(true);
     try {
       const res = await onRunIdorProof();
-      setIdorResult(res);
+      setIdorResult({ ...res, kind: "idor" });
+    } finally {
+      setTestingIdor(false);
+    }
+  }
+
+  async function handleForgedTokenTest() {
+    setTestingIdor(true);
+    try {
+      const res = await onRunForgedTokenProof();
+      setIdorResult({ ...res, kind: "forged" });
     } finally {
       setTestingIdor(false);
     }
@@ -265,6 +284,7 @@ export function VaultWorkspace({
                       kind={ver.syntheticPreviewKind}
                       fileName={ver.fileName}
                       fullName={activeCase.form.fullName}
+                      locale={locale}
                     />
                   </div>
                 ))}
@@ -287,24 +307,41 @@ export function VaultWorkspace({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={testingIdor}
-            onClick={() => void handleIdorTest()}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/30"
-          >
-            <ShieldAlert className="h-4 w-4" />
-            <span>{testingIdor ? "..." : dict.idorBtn}</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={testingIdor}
+              onClick={() => void handleIdorTest()}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/30"
+            >
+              <ShieldAlert className="h-4 w-4" />
+              <span>{testingIdor ? "..." : dict.idorBtn}</span>
+            </button>
+            <button
+              type="button"
+              disabled={testingIdor}
+              onClick={() => void handleForgedTokenTest()}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/25"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>
+                {locale === "pt" ? "Testar Token Forjado (401)" : "Test Forged Token (401)"}
+              </span>
+            </button>
+          </div>
         </div>
 
         {idorResult && (
           <div className="mt-4 rounded-xl border border-emerald-500/30 bg-slate-950/90 p-4 font-mono text-xs">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-emerald-400">
-                {locale === "pt"
-                  ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
-                  : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
+                {idorResult.kind === "forged"
+                  ? locale === "pt"
+                    ? `HTTP ${idorResult.status} · ASSINATURA HMAC-SHA256 INVÁLIDA BLOQUEADA`
+                    : `HTTP ${idorResult.status} · FORGED HMAC-SHA256 TOKEN BLOCKED`
+                  : locale === "pt"
+                    ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
+                    : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
               </span>
               <span className="text-[10px] text-slate-400">
                 {locale === "pt"

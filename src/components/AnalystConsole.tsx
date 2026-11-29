@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -47,12 +47,20 @@ export function AnalystConsole({
   onRefreshAgent,
   onNavigateTab,
 }: Props) {
+  const DEFAULT_JUSTIFICATION = {
+    pt: "Evidências do cofre e fontes públicas fictícias revisadas manualmente conforme protocolo PAUSE.",
+    en: "Vault evidence and synthetic public sources manually reviewed under PAUSE governance.",
+  };
   const [analystName, setAnalystName] = useState("Ana Paula Ribeiro (Compliance)");
-  const [justification, setJustification] = useState(
-    locale === "pt"
-      ? "Evidências do cofre e fontes públicas fictícias revisadas manualmente conforme protocolo PAUSE."
-      : "Vault evidence and synthetic public sources manually reviewed under PAUSE governance.",
-  );
+  const [justification, setJustification] = useState(DEFAULT_JUSTIFICATION[locale]);
+  const [justificationEdited, setJustificationEdited] = useState(false);
+
+  useEffect(() => {
+    if (!justificationEdited) {
+      setJustification(DEFAULT_JUSTIFICATION[locale]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale]);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -286,7 +294,10 @@ export function AnalystConsole({
               id="vp-just"
               type="text"
               value={justification}
-              onChange={(e) => setJustification(e.target.value)}
+              onChange={(e) => {
+                setJustificationEdited(true);
+                setJustification(e.target.value);
+              }}
               className="mt-1.5 w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none"
             />
           </div>

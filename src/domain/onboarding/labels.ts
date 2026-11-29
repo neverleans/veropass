@@ -33,6 +33,13 @@ export const SOURCE_OF_FUNDS_LABELS: Record<InvestorFormData["sourceOfFunds"], R
   property_sale: { pt: "Venda de imóvel / patrimônio", en: "Property / Asset Sale" },
 };
 
+export const INCOME_BAND_LABELS: Record<InvestorFormData["monthlyIncomeBand"], Record<Locale, string>> = {
+  up_to_10k: { pt: "Até R$ 10 mil", en: "Up to R$ 10k / mo" },
+  "10k_to_30k": { pt: "R$ 10 mil – R$ 30 mil", en: "R$ 10k – R$ 30k / mo" },
+  "30k_to_80k": { pt: "R$ 30 mil – R$ 80 mil", en: "R$ 30k – R$ 80k / mo" },
+  above_80k: { pt: "Acima de R$ 80 mil", en: "Above R$ 80k / mo" },
+};
+
 export const RISK_LABELS: Record<RiskLevel, Record<Locale, string>> = {
   low: { pt: "BAIXO", en: "LOW" },
   medium: { pt: "MÉDIO", en: "MEDIUM" },

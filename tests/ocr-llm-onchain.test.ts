@@ -9,7 +9,7 @@ import { createSyntheticCases } from "@/domain/onboarding/synthetic-profiles";
 import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 
 describe("OCR Parser, LLM Fallback & Zero-PII On-Chain Registry", () => {
-  it("extracts CPF, CEP, and address fields from raw OCR text with clean defaults", () => {
+  it("extracts CPF, CEP, and address fields honestly without fabricating missing data on blank images", () => {
     const addrFields = extractStructuredFieldsFromText(
       "CONTA DE ENERGIA\nAv. Paulista, 1578 - Bela Vista\nCEP 01310-100",
       "proof_of_address",
@@ -19,9 +19,26 @@ describe("OCR Parser, LLM Fallback & Zero-PII On-Chain Registry", () => {
         street: "Fallback",
         cep: "00000-000",
       },
+      false,
     );
     expect(addrFields.find((f) => f.key === "cep")?.value).toBe("01310-100");
+    expect(addrFields.find((f) => f.key === "cep")?.detectedFromText).toBe(true);
     expect(addrFields.find((f) => f.key === "street")?.value).toContain("Av. Paulista");
+
+    // Blank / cropped image MUST NOT silently return form defaults
+    const blankFields = extractStructuredFieldsFromText(
+      "CONTA DE AGUA - FICTICIO - BORDA CORTADA",
+      "proof_of_address",
+      {
+        fullName: "Carlos",
+        cpf: "111.444.777-35",
+        street: "Av. Trabalhador Sao-Carlense, 400",
+        cep: "13566-590",
+      },
+      false,
+    );
+    expect(blankFields.every((f) => f.detectedFromText === false)).toBe(true);
+    expect(blankFields.every((f) => f.value === "")).toBe(true);
   });
 
   it("falls back cleanly to deterministic verified compliance engine when no LLM key is set", async () => {
