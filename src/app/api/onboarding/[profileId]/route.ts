@@ -1,0 +1,105 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { authorizeProfileAccess } from "@/domain/vault/vault-service";
+import { validateInvestorForm } from "@/domain/onboarding/validators";
+import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
+import { getOrCreateDemoSession, refreshCaseDerivedState } from "@/infrastructure/demo-store";
+import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+
+const PatchOnboardingSchema = z.object({
+  currentStep: z.number().int().min(1).max(6).optional(),
+  activeUserSeconds: z.number().int().min(0).max(86400).optional(),
+  submit: z.boolean().optional(),
+  form: z
+    .object({
+      fullName: z.string().min(2).max(120),
+      cpf: z.string().min(11).max(18),
+      birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      email: z.string().email(),
+      cep: z.string().min(8).max(12),
+      street: z.string().min(3).max(200),
+      city: z.string().min(2).max(100),
+      state: z.string().min(2).max(4),
+      taxResidencyCountry: z.string().min(2).max(80),
+      sourceOfFunds: z.enum(["salary", "business_dividends", "investments", "property_sale"]),
+      monthlyIncomeBand: z.enum(["up_to_10k", "10k_to_30k", "30k_to_80k", "above_80k"]),
+      estimatedInitialDepositUsd: z.number().min(100).max(10_000_000),
+      pepSelfDeclared: z.boolean(),
+      acceptedTerms: z.boolean(),
+      understoodEnglishTerms: z.boolean(),
+    })
+    .optional(),
+});
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ profileId: string }> },
+) {
+  const { profileId } = await context.params;
+  const sessionId = extractSessionId(request.headers);
+  const actor = extractActorSession(request.headers);
+
+  const auth = authorizeProfileAccess(actor, profileId, "vault_write");
+  if (!auth.allowed) {
+    return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
+  }
+
+  const session = getOrCreateDemoSession(sessionId);
+  const investorCase = session.cases[profileId];
+  if (!investorCase) {
+    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  }
+
+  const body = await request.json();
+  const parsed = PatchOnboardingSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid payload", issues: parsed.error.flatten() },
+      { status: 400 },
+    );
+  }
+
+  if (parsed.data.form) {
+    const validationIssues = validateInvestorForm(parsed.data.form);
+    if (validationIssues.length > 0) {
+      return NextResponse.json({ error: "Validation failed", validationIssues }, { status: 422 });
+    }
+    investorCase.form = parsed.data.form;
+  }
+
+  if (typeof parsed.data.currentStep === "number") {
+    investorCase.currentStep = parsed.data.currentStep;
+  }
+
+  if (typeof parsed.data.activeUserSeconds === "number") {
+    investorCase.metrics.activeUserSeconds = parsed.data.activeUserSeconds;
+  }
+
+  const nowIso = new Date().toISOString();
+  investorCase.metrics.lastSavedAt = nowIso;
+
+  if (parsed.data.submit) {
+    const hasRejectedDoc = investorCase.documents.some(
+      (d) => d.versions[d.versions.length - 1]?.status === "rejected",
+    );
+    investorCase.status = hasRejectedDoc ? "action_required" : "under_review";
+    investorCase.metrics.completedAt = nowIso;
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: actor.role,
+      actorName: investorCase.form.fullName,
+      action: "ONBOARDING_SUBMITTED",
+      summary: {
+        pt: `Cadastro enviado em ${investorCase.metrics.activeUserSeconds}s de tempo ativo (${hasRejectedDoc ? "com pendência documental" : "encaminhado para revisão humana"}).`,
+        en: `Onboarding submitted in ${investorCase.metrics.activeUserSeconds}s active time (${hasRejectedDoc ? "with pending document" : "routed to human review"}).`,
+      },
+    });
+  }
+
+  refreshCaseDerivedState(session, profileId);
+
+  return NextResponse.json({
+    activeCase: investorCase,
+    opinion: session.opinions[profileId],
+  });
+}

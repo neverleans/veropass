@@ -1,0 +1,95 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { validateDocumentUpload } from "@/domain/onboarding/validators";
+import {
+  appendDocumentVersion,
+  authorizeProfileAccess,
+  buildVaultChecklist,
+} from "@/domain/vault/vault-service";
+import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
+import { getOrCreateDemoSession, refreshCaseDerivedState } from "@/infrastructure/demo-store";
+import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+
+const UploadSchema = z.object({
+  category: z.enum(["identity", "proof_of_address", "tax_origin", "contract"]),
+  fileName: z.string().min(3).max(160),
+  mimeType: z.string().min(3).max(80),
+  sizeBytes: z.number().int().positive(),
+  simulateGoodQuality: z.boolean().default(true),
+});
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ profileId: string }> },
+) {
+  const { profileId } = await context.params;
+  const sessionId = extractSessionId(request.headers);
+  const actor = extractActorSession(request.headers);
+
+  const auth = authorizeProfileAccess(actor, profileId, "vault_write");
+  if (!auth.allowed) {
+    return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
+  }
+
+  const session = getOrCreateDemoSession(sessionId);
+  const investorCase = session.cases[profileId];
+  if (!investorCase) {
+    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  }
+
+  const body = await request.json();
+  const parsed = UploadSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid upload payload" }, { status: 400 });
+  }
+
+  const fileIssue = validateDocumentUpload(
+    parsed.data.fileName,
+    parsed.data.mimeType,
+    parsed.data.sizeBytes,
+  );
+  if (fileIssue) {
+    return NextResponse.json({ error: fileIssue.message, fixAction: fileIssue.fixAction }, { status: 422 });
+  }
+
+  investorCase.documents = appendDocumentVersion(
+    investorCase.documents,
+    profileId,
+    parsed.data.category,
+    {
+      fileName: parsed.data.fileName,
+      mimeType: parsed.data.mimeType,
+      sizeBytes: parsed.data.sizeBytes,
+      simulateGoodQuality: parsed.data.simulateGoodQuality,
+      investorForm: investorCase.form,
+    },
+  );
+
+  const updatedDoc = investorCase.documents.find((d) => d.category === parsed.data.category)!;
+  const latest = updatedDoc.versions[updatedDoc.versions.length - 1];
+
+  const stillHasRejected = investorCase.documents.some(
+    (d) => d.versions[d.versions.length - 1]?.status === "rejected",
+  );
+  investorCase.status = stillHasRejected ? "action_required" : "under_review";
+  investorCase.metrics.lastSavedAt = new Date().toISOString();
+
+  session.auditLog = appendAuditEntry(session.auditLog, {
+    profileId,
+    actorRole: actor.role,
+    actorName: actor.displayName,
+    action: "DOCUMENT_VERSION_UPLOADED",
+    summary: {
+      pt: `Novo envio ${parsed.data.category} v${latest.version} (${latest.fileName}) — status: ${latest.status}. Versões anteriores preservadas no Cofre.`,
+      en: `Uploaded ${parsed.data.category} v${latest.version} (${latest.fileName}) — status: ${latest.status}. Previous versions preserved in Vault.`,
+    },
+  });
+
+  refreshCaseDerivedState(session, profileId);
+
+  return NextResponse.json({
+    activeCase: investorCase,
+    checklist: buildVaultChecklist(investorCase.documents),
+    opinion: session.opinions[profileId],
+  });
+}

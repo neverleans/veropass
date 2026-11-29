@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { authorizeProfileAccess } from "@/domain/vault/vault-service";
+import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
+import { issueSdJwtCredential } from "@/domain/credentials/sd-jwt";
+import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
+import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+
+const DecisionSchema = z.object({
+  decision: z.enum(["approved", "action_required", "rejected"]),
+  analystName: z.string().min(2).max(100),
+  justification: z.string().min(5).max(800),
+});
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ profileId: string }> },
+) {
+  const { profileId } = await context.params;
+  const sessionId = extractSessionId(request.headers);
+  const actor = extractActorSession(request.headers);
+
+  const auth = authorizeProfileAccess(actor, profileId, "analyst_decision");
+  if (!auth.allowed) {
+    return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
+  }
+
+  const session = getOrCreateDemoSession(sessionId);
+  const investorCase = session.cases[profileId];
+  const opinion = session.opinions[profileId];
+  if (!investorCase || !opinion) {
+    return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  }
+
+  const body = await request.json();
+  const parsed = DecisionSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Provide decision, analystName, and justification (min 5 chars)." },
+      { status: 400 },
+    );
+  }
+
+  const decidedAt = new Date().toISOString();
+  investorCase.status = parsed.data.decision;
+  investorCase.metrics.lastSavedAt = decidedAt;
+  opinion.humanDecision = {
+    decision: parsed.data.decision,
+    analystName: parsed.data.analystName,
+    justification: parsed.data.justification,
+    decidedAt,
+  };
+
+  session.auditLog = appendAuditEntry(session.auditLog, {
+    profileId,
+    actorRole: "analyst",
+    actorName: parsed.data.analystName,
+    action: `HUMAN_DECISION_${parsed.data.decision.toUpperCase()}`,
+    summary: {
+      pt: `Decisão humana registrada (${parsed.data.decision}) por ${parsed.data.analystName}: "${parsed.data.justification}"`,
+      en: `Human decision recorded (${parsed.data.decision}) by ${parsed.data.analystName}: "${parsed.data.justification}"`,
+    },
+  });
+
+  if (parsed.data.decision === "approved") {
+    const credential = await issueSdJwtCredential(investorCase, parsed.data.analystName);
+    session.credentials[profileId] = credential;
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: "analyst",
+      actorName: parsed.data.analystName,
+      action: "SD_JWT_CREDENTIAL_ISSUED",
+      summary: {
+        pt: `Credencial Verificável SD-JWT (Ed25519, Zero-PII) emitida com commitment ${credential.onChainCommitmentHash.slice(0, 14)}...`,
+        en: `Zero-PII Ed25519 SD-JWT Verifiable Credential issued with commitment ${credential.onChainCommitmentHash.slice(0, 14)}...`,
+      },
+    });
+  }
+
+  return NextResponse.json({
+    activeCase: investorCase,
+    opinion,
+    credential: session.credentials[profileId] ?? null,
+    auditLog: session.auditLog.filter((e) => e.profileId === profileId),
+    auditChainVerification: verifyAuditChain(session.auditLog),
+  });
+}
