@@ -2,27 +2,33 @@ import { NextResponse } from "next/server";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
+import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
 import {
   getConfiguredLlmProvider,
   maybeEnrichComplianceOpinion,
 } from "@/infrastructure/llm-adapter";
-import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ profileId: string }> },
 ) {
   const { profileId } = await context.params;
-  const sessionId = extractSessionId(request.headers);
-  const actor = extractActorSession(request.headers);
+  const resolved = resolveAuthenticatedActor(request.headers);
 
-  const auth = authorizeProfileAccess(actor, profileId, "analyst_decision");
+  if (!resolved.authenticated || !resolved.actor) {
+    return NextResponse.json(
+      { code: resolved.authErrorCode, error: resolved.authErrorReason },
+      { status: 401 },
+    );
+  }
+
+  const auth = authorizeProfileAccess(resolved.actor, profileId, "analyst_decision");
   if (!auth.allowed) {
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -39,13 +45,14 @@ export async function POST(
   session.auditLog = appendAuditEntry(session.auditLog, {
     profileId,
     actorRole: "analyst",
-    actorName: actor.displayName,
+    actorName: resolved.actor.displayName,
     action: "COMPLIANCE_AGENT_RERUN",
     summary: {
       pt: `Agente de Parecer reexecutado (${enriched.engineMode}) — risco sugerido: ${enriched.suggestedRisk.toUpperCase()}.`,
       en: `Compliance Opinion Agent re-executed (${enriched.engineMode}) — suggested risk: ${enriched.suggestedRisk.toUpperCase()}.`,
     },
   });
+  persistDemoSession(session);
 
   return NextResponse.json({
     opinion: enriched,

@@ -60,6 +60,25 @@ let cachedKeyPair: Promise<{ privateKey: CryptoKey; publicKey: CryptoKey; public
 async function getIssuerKeyPair() {
   if (!cachedKeyPair) {
     cachedKeyPair = (async () => {
+      // Optional stable Ed25519 keypair from env (`VEROPASS_ISSUER_PRIVATE_JWK` JSON) for serverless stability
+      const envJwkRaw = process.env.VEROPASS_ISSUER_PRIVATE_JWK?.trim();
+      if (envJwkRaw) {
+        try {
+          const privJwk = JSON.parse(envJwkRaw) as JWK;
+          const privateKey = (await importJWK(privJwk, "EdDSA")) as CryptoKey;
+          const { d: _drop, ...pubOnly } = privJwk;
+          void _drop;
+          const publicJwk: JWK = {
+            ...pubOnly,
+            kid: privJwk.kid || "veropass-issuer-ed25519-v1",
+            alg: "EdDSA",
+          };
+          const publicKey = (await importJWK(publicJwk, "EdDSA")) as CryptoKey;
+          return { privateKey, publicKey, publicJwk };
+        } catch {
+          // Fall through cleanly to generated keypair
+        }
+      }
       const { publicKey, privateKey } = await generateKeyPair("EdDSA", { crv: "Ed25519" });
       const publicJwk = await exportJWK(publicKey);
       publicJwk.kid = "veropass-issuer-ed25519-v1";

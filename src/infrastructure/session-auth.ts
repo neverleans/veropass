@@ -1,29 +1,57 @@
-import type { ActorRole, ActorSession } from "@/domain/onboarding/types";
+import type { ActorSession } from "@/domain/onboarding/types";
+import { verifySignedActorToken } from "./session-token";
+
+export interface ResolvedRequestAuth {
+  authenticated: boolean;
+  sessionId: string;
+  actor: ActorSession | null;
+  authErrorCode?: "MISSING_SIGNED_TOKEN" | "TAMPERED_TOKEN";
+  authErrorReason?: { pt: string; en: string };
+}
 
 export function extractSessionId(headers: Headers): string {
   return headers.get("x-veropass-session")?.trim() || "default-demo-session";
 }
 
-export function extractActorSession(headers: Headers): ActorSession {
-  const rawRole = headers.get("x-actor-role")?.trim();
-  const role: ActorRole =
-    rawRole === "analyst" || rawRole === "verifier" || rawRole === "investor"
-      ? rawRole
-      : "investor";
+/**
+ * Strict server-side authentication: requires a valid server-signed HMAC-SHA256
+ * `x-veropass-token` header. Raw `x-actor-role` / `x-actor-profile` headers are NEVER
+ * trusted to grant privileges (eliminates client-side role spoofing / IDOR bypass).
+ */
+export function resolveAuthenticatedActor(headers: Headers): ResolvedRequestAuth {
+  const sessionId = extractSessionId(headers);
+  const rawToken = headers.get("x-veropass-token")?.trim();
 
-  const profileId = headers.get("x-actor-profile")?.trim() || undefined;
-  const displayName =
-    headers.get("x-actor-name")?.trim() ||
-    (role === "analyst"
-      ? "Ana Paula · Compliance Analyst"
-      : role === "verifier"
-        ? "External Fund Verifier"
-        : profileId ?? "Investor Demo");
+  if (!rawToken) {
+    return {
+      authenticated: false,
+      sessionId,
+      actor: null,
+      authErrorCode: "MISSING_SIGNED_TOKEN",
+      authErrorReason: {
+        pt: "Acesso negado (401): token de sessão assinado (HMAC-SHA256) ausente. Cabeçalhos x-actor-role não assinados nunca são aceitos pelo servidor.",
+        en: "Access denied (401): missing server-signed HMAC-SHA256 session token. Unsigned x-actor-role headers are never trusted by the server.",
+      },
+    };
+  }
+
+  const verified = verifySignedActorToken(rawToken);
+  if (!verified.valid) {
+    return {
+      authenticated: false,
+      sessionId,
+      actor: null,
+      authErrorCode: "TAMPERED_TOKEN",
+      authErrorReason: {
+        pt: `Acesso negado (401): assinatura HMAC-SHA256 inválida (${verified.reason}). Tentativa de forja de papel/sessão bloqueada no servidor.`,
+        en: `Access denied (401): invalid HMAC-SHA256 signature (${verified.reason}). Role/session forgery attempt blocked server-side.`,
+      },
+    };
+  }
 
   return {
-    role,
-    actorId: `${role}:${profileId ?? "global"}`,
-    profileId,
-    displayName,
+    authenticated: true,
+    sessionId: verified.sessionId || sessionId,
+    actor: verified.actor,
   };
 }

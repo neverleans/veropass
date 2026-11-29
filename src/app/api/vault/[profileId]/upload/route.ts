@@ -7,8 +7,12 @@ import {
   buildVaultChecklist,
 } from "@/domain/vault/vault-service";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession, refreshCaseDerivedState } from "@/infrastructure/demo-store";
-import { extractActorSession, extractSessionId } from "@/infrastructure/session-auth";
+import {
+  getOrCreateDemoSession,
+  persistDemoSession,
+  refreshCaseDerivedState,
+} from "@/infrastructure/demo-store";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 const UploadSchema = z.object({
   category: z.enum(["identity", "proof_of_address", "tax_origin", "contract"]),
@@ -35,15 +39,21 @@ export async function POST(
   context: { params: Promise<{ profileId: string }> },
 ) {
   const { profileId } = await context.params;
-  const sessionId = extractSessionId(request.headers);
-  const actor = extractActorSession(request.headers);
+  const resolved = resolveAuthenticatedActor(request.headers);
 
-  const auth = authorizeProfileAccess(actor, profileId, "vault_write");
+  if (!resolved.authenticated || !resolved.actor) {
+    return NextResponse.json(
+      { code: resolved.authErrorCode, error: resolved.authErrorReason },
+      { status: 401 },
+    );
+  }
+
+  const auth = authorizeProfileAccess(resolved.actor, profileId, "vault_write");
   if (!auth.allowed) {
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -61,7 +71,10 @@ export async function POST(
     parsed.data.sizeBytes,
   );
   if (fileIssue) {
-    return NextResponse.json({ error: fileIssue.message, fixAction: fileIssue.fixAction }, { status: 422 });
+    return NextResponse.json(
+      { error: fileIssue.message, fixAction: fileIssue.fixAction },
+      { status: 422 },
+    );
   }
 
   investorCase.documents = appendDocumentVersion(
@@ -90,8 +103,8 @@ export async function POST(
 
   session.auditLog = appendAuditEntry(session.auditLog, {
     profileId,
-    actorRole: actor.role,
-    actorName: actor.displayName,
+    actorRole: resolved.actor.role,
+    actorName: resolved.actor.displayName,
     action: "DOCUMENT_VERSION_UPLOADED",
     summary: {
       pt: `Novo envio ${parsed.data.category} v${latest.version} (${latest.fileName}) — status: ${latest.status}. Versões anteriores preservadas no Cofre.`,
@@ -100,6 +113,7 @@ export async function POST(
   });
 
   refreshCaseDerivedState(session, profileId);
+  persistDemoSession(session);
 
   return NextResponse.json({
     activeCase: investorCase,

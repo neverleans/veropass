@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import {
   computeVerificationSeparation,
   createSyntheticCases,
@@ -16,13 +19,43 @@ export interface DemoSessionState {
   auditLog: AuditLogEntry[];
 }
 
-// Keep store across Next.js dev HMR reloads via globalThis
 const globalStore = globalThis as unknown as {
   __veropassSessions?: Map<string, DemoSessionState>;
 };
 
 const sessions = globalStore.__veropassSessions ?? new Map<string, DemoSessionState>();
 globalStore.__veropassSessions = sessions;
+
+const SNAPSHOT_DIR = path.join(os.tmpdir(), "veropass-demo-sessions");
+
+function safeFilePath(sessionId: string): string {
+  const clean = sessionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+  return path.join(SNAPSHOT_DIR, `${clean}.json`);
+}
+
+function readSnapshot(sessionId: string): DemoSessionState | null {
+  try {
+    const file = safeFilePath(sessionId);
+    if (!fs.existsSync(file)) return null;
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as DemoSessionState;
+    if (parsed && parsed.cases && parsed.opinions && Array.isArray(parsed.auditLog)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function persistDemoSession(session: DemoSessionState): void {
+  sessions.set(session.sessionId, session);
+  try {
+    fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
+    fs.writeFileSync(safeFilePath(session.sessionId), JSON.stringify(session), "utf8");
+  } catch {
+    // Fallback gracefully to in-memory Map if filesystem is read-only
+  }
+}
 
 function createFreshSession(sessionId: string): DemoSessionState {
   const cases = createSyntheticCases();
@@ -64,7 +97,7 @@ function createFreshSession(sessionId: string): DemoSessionState {
     },
   });
 
-  return {
+  const fresh: DemoSessionState = {
     sessionId,
     createdAt: new Date().toISOString(),
     cases,
@@ -72,22 +105,33 @@ function createFreshSession(sessionId: string): DemoSessionState {
     credentials: {},
     auditLog,
   };
+  persistDemoSession(fresh);
+  return fresh;
 }
 
 export function getOrCreateDemoSession(sessionId: string): DemoSessionState {
   const cleanId = (sessionId || "default").slice(0, 64);
-  const existing = sessions.get(cleanId);
-  if (existing) return existing;
-  const fresh = createFreshSession(cleanId);
-  sessions.set(cleanId, fresh);
-  return fresh;
+  const mem = sessions.get(cleanId);
+  if (mem) return mem;
+
+  const fromDisk = readSnapshot(cleanId);
+  if (fromDisk) {
+    sessions.set(cleanId, fromDisk);
+    return fromDisk;
+  }
+
+  return createFreshSession(cleanId);
 }
 
 export function resetDemoSession(sessionId: string): DemoSessionState {
   const cleanId = (sessionId || "default").slice(0, 64);
-  const fresh = createFreshSession(cleanId);
-  sessions.set(cleanId, fresh);
-  return fresh;
+  try {
+    const file = safeFilePath(cleanId);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
+  } catch {
+    // Ignore
+  }
+  return createFreshSession(cleanId);
 }
 
 export function refreshCaseDerivedState(session: DemoSessionState, profileId: string): void {
@@ -100,4 +144,5 @@ export function refreshCaseDerivedState(session: DemoSessionState, profileId: st
     nextOpinion.humanDecision = prevDecision;
   }
   session.opinions[profileId] = nextOpinion;
+  persistDemoSession(session);
 }
