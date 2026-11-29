@@ -8,8 +8,8 @@ import {
   FolderLock,
   Globe,
   RotateCcw,
-  Shield,
 } from "lucide-react";
+import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import ptDict from "@/messages/pt.json";
 import enDict from "@/messages/en.json";
 import type {
@@ -73,22 +73,31 @@ export function VeroPassApp() {
   const [profileId, setProfileId] = useState<"TESTE-001" | "TESTE-002" | "TESTE-003">("TESTE-001");
   const [sessionId, setSessionId] = useState<string>("init");
   const [state, setState] = useState<DemoStatePayload | null>(null);
+  const [loadError, setLoadError] = useState<boolean>(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const dict = locale === "pt" ? ptDict : enDict;
 
   const fetchState = useCallback(
     async (targetProfile: string, sid: string) => {
-      const res = await fetch(`/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`, {
-        headers: {
-          "x-veropass-session": sid,
-          "x-actor-role": "analyst",
-        },
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as DemoStatePayload;
-      setState(data);
+      try {
+        setLoadError(false);
+        const res = await fetch(`/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`, {
+          headers: {
+            "x-veropass-session": sid,
+            "x-actor-role": "analyst",
+          },
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          setLoadError(true);
+          return;
+        }
+        const data = (await res.json()) as DemoStatePayload;
+        setState(data);
+      } catch {
+        setLoadError(true);
+      }
     },
     [],
   );
@@ -246,19 +255,19 @@ export function VeroPassApp() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       {/* Top Agency Header */}
-      <header className="glass-card rounded-2xl px-5 py-4">
+      <header className="glass-card-brand overflow-hidden rounded-2xl px-5 py-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/60 to-cyan-400/50"
+        />
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3.5">
-            {/* VeroPass Shield-V-Globe Emblem */}
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/20 via-cyan-500/15 to-slate-900 shadow-lg shadow-emerald-500/15">
-              <Shield className="h-5 w-5 text-emerald-300" />
-            </div>
+            {/* Official VeroPass Shield-V-Globe Emblem */}
+            <VeroPassMark size={46} container decorative />
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-                  VeroPass
-                </h1>
-                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-emerald-300">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <VeroPassWordmark as="h1" size="md" />
+                <span className="rounded-full border border-teal-400/35 bg-teal-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-teal-200">
                   {dict.hackathonBadge}
                 </span>
               </div>
@@ -403,8 +412,35 @@ export function VeroPassApp() {
       {/* Active Bounded Context Workspace */}
       <main className="mt-6">
         {!state ? (
-          <div className="glass-card rounded-2xl p-10 text-center text-sm text-slate-400">
-            {locale === "pt" ? "Carregando demonstração VeroPass..." : "Loading VeroPass demo..."}
+          <div className="glass-card-brand flex flex-col items-center justify-center gap-4 rounded-2xl p-10 text-center text-sm text-slate-400">
+            <VeroPassMark
+              size={52}
+              container
+              decorative
+              className={loadError ? "opacity-75" : "animate-pulse"}
+            />
+            {loadError ? (
+              <div className="space-y-3">
+                <p className="text-rose-300">
+                  {locale === "pt"
+                    ? "Não foi possível conectar à API do VeroPass. Verifique sua conexão ou se o servidor local está rodando."
+                    : "Could not reach the VeroPass API. Check your connection or verify the local server is running."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void fetchState(profileId, sessionId)}
+                  className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:brightness-110"
+                >
+                  {locale === "pt" ? "Tentar novamente" : "Retry connection"}
+                </button>
+              </div>
+            ) : (
+              <p className="text-slate-300">
+                {locale === "pt"
+                  ? "Carregando demonstração VeroPass..."
+                  : "Loading VeroPass demo..."}
+              </p>
+            )}
           </div>
         ) : (
           <>
@@ -461,8 +497,15 @@ export function VeroPassApp() {
       </main>
 
       {/* Privacy & Synthetic Data Footer (04-guia.md L24) */}
-      <footer className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-4 text-center text-xs text-slate-400">
-        {dict.footerNotice}
+      <footer className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-4">
+        <div className="flex flex-col items-center justify-between gap-3 text-center text-xs text-slate-400 sm:flex-row sm:text-left">
+          <div className="inline-flex shrink-0 items-center gap-2">
+            <VeroPassMark size={22} variant="compact" decorative />
+            <VeroPassWordmark size="sm" />
+            <span className="font-mono text-[10px] text-slate-500">· MIT · 2026</span>
+          </div>
+          <p className="leading-relaxed">{dict.footerNotice}</p>
+        </div>
       </footer>
     </div>
   );

@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./public/brand/veropass-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./public/brand/veropass-logo-light.svg" />
+    <img alt="VeroPass — Onboarding Internacional em 5 Minutos" src="./public/brand/veropass-logo-dark.svg" width="420" />
+  </picture>
+</p>
+
 # VeroPass — International Investor Onboarding in 5 Minutes
 
 > **HackLab Glina 2026 · Desafio 04 (`Onboarding em 5 minutos`)**  
@@ -56,3 +64,12 @@ See [`.env.example`](.env.example). The app runs 100% out-of-the-box with zero A
 - All profiles (`TESTE-001`, `TESTE-002`, `TESTE-003`), public compliance sources, and document previews are **100% synthetic and explicitly marked `FICTÍCIO`**.
 - Volunteers testing the public demo should **never** upload real personal documents.
 - Demo state lives strictly in volatile server memory scoped by demo session and can be permanently wiped at any moment using the **"Apagar dados da demonstração / Delete demo data"** button.
+
+## Brand Identity & Assets
+
+Official vector and raster assets matching the HackLab Glina 2026 submission cover live in `public/brand/` and `src/app/`:
+
+- **Palette:** Obsidian `#080E1A`, Surface `#0D1628`, Emerald `#10B981`, Teal `#14B8A6`, Cyan `#06B6D4`, Ice Slate `#E2E8F0`
+- **Typography:** Display `Clash Display` · UI `Satoshi` · Technical/Hashes `JetBrains Mono`
+- **Brand Kit:** `public/brand/veropass-mark.svg`, `public/brand/veropass-icon.svg`, `public/brand/veropass-logo-dark.svg`, `public/brand/veropass-logo-light.svg`, `public/brand/icon-192.png`, `public/brand/icon-512.png`, `public/brand/veropass-og.jpg`
+- **App Icons & Metadata:** `src/app/icon.svg`, `src/app/favicon.ico`, `src/app/apple-icon.png`, `src/app/manifest.ts` (regenerable via `node scripts/generate-brand-icons.mjs`)
