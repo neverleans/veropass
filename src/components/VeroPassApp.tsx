@@ -27,6 +27,7 @@ import type {
   SdJwtVerificationResult,
   SelectableClaimKey,
 } from "@/domain/credentials/sd-jwt";
+import type { MultiCounterpartyBundle } from "@/domain/credentials/counterparties";
 import type { BrowserOcrDraftField } from "@/infrastructure/browser-ocr";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { VaultWorkspace } from "./VaultWorkspace";
@@ -296,6 +297,20 @@ export function VeroPassApp() {
     };
   }
 
+  async function handleShareMultiCounterparty(): Promise<MultiCounterpartyBundle> {
+    const res = await fetch("/api/credentials/counterparties", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-veropass-session": sessionId,
+      },
+      body: JSON.stringify({ profileId }),
+    });
+    const bundle = (await res.json()) as MultiCounterpartyBundle;
+    await fetchState(profileId, sessionId);
+    return bundle;
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
       {/* Top Agency Header */}
@@ -534,6 +549,7 @@ export function VeroPassApp() {
                 activeCase={state.activeCase}
                 credential={state.credential}
                 onVerifySelective={handleVerifySelective}
+                onShareMultiCounterparty={handleShareMultiCounterparty}
                 onNavigateTab={setTab}
               />
             )}
