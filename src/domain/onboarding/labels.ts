@@ -1,4 +1,10 @@
-import type { DocumentCategory, DocumentStatus, InvestorFormData, Locale } from "@/domain/onboarding/types";
+import type {
+  DocumentCategory,
+  DocumentStatus,
+  InvestorFormData,
+  Locale,
+  ResubmissionReasonCode,
+} from "@/domain/onboarding/types";
 import type { VaultChecklistItem } from "@/domain/vault/vault-service";
 import type { RiskLevel } from "@/domain/compliance-agent/agent";
 
@@ -44,4 +50,35 @@ export const RISK_LABELS: Record<RiskLevel, Record<Locale, string>> = {
   low: { pt: "BAIXO", en: "LOW" },
   medium: { pt: "MÉDIO", en: "MEDIUM" },
   high: { pt: "ALTO", en: "HIGH" },
+};
+
+export const RESUBMISSION_REASON_LABELS: Record<ResubmissionReasonCode, Record<Locale, string>> = {
+  crop: { pt: "Imagem cortada", en: "Cropped image" },
+  blur: { pt: "Imagem desfocada", en: "Blurry image" },
+  expired: { pt: "Documento vencido", en: "Expired document" },
+  mismatch: { pt: "Endereço diverge da ficha", en: "Address differs from form" },
+  other: { pt: "Outro motivo", en: "Other reason" },
+};
+
+export const RESUBMISSION_DEFAULT_MESSAGES: Record<ResubmissionReasonCode, Record<Locale, string>> = {
+  crop: {
+    pt: "Envie o documento inteiro, com os 4 cantos visíveis.",
+    en: "Upload the complete document with all 4 corners visible.",
+  },
+  blur: {
+    pt: "Fotografe em local iluminado, sem flash, com o celular parado.",
+    en: "Photograph in good light, without flash, holding the phone steady.",
+  },
+  expired: {
+    pt: "Envie um comprovante emitido nos últimos 90 dias.",
+    en: "Upload a bill or statement issued within the last 90 days.",
+  },
+  mismatch: {
+    pt: "Envie um comprovante do endereço informado ou explique a diferença.",
+    en: "Upload a proof matching the declared address or explain the difference.",
+  },
+  other: {
+    pt: "Envie uma nova versão legível deste documento para concluir a análise.",
+    en: "Upload a new readable version of this document to complete review.",
+  },
 };

@@ -262,4 +262,65 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
       page.getByRole("status").filter({ hasText: "Sessão demo limpa e restaurada!" }),
     ).toBeVisible();
   });
+
+  test("7. Onboarding v2: Capture Modal (file & phone), Finish Later link, TESTE-003 Divergence Explanation & Analyst Resubmission Composer", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // Finish later modal sends auditable resume link
+    await page.getByTestId("open-resume-later").click();
+    const resumeModal = page.getByTestId("resume-later-modal");
+    await expect(resumeModal).toBeVisible();
+    await resumeModal.getByRole("button", { name: "Enviar link" }).click();
+    await expect(resumeModal).toContainText("Vale por 7 dias");
+    await resumeModal.getByRole("button", { name: "Fechar" }).click();
+
+    // TESTE-003: Step 3 divergence explanation card sends explanation to Analyst Console
+    await selectDemoProfile(page, "TESTE-003");
+    await page.getByRole("button", { name: /Documentos & OCR/ }).click();
+    const divCard = page.getByTestId("divergence-explanation-card");
+    await expect(divCard).toBeVisible();
+    await divCard.locator("textarea").fill("Tenho residência fiscal no RJ e filial em BH.");
+    await divCard.getByRole("button", { name: "Enviar justificativa" }).click();
+    await expect(page.getByTestId("divergence-explanation-sent")).toContainText(
+      "Tenho residência fiscal no RJ",
+    );
+
+    // Document Capture Modal: switch to phone tab and simulate mobile photo upload
+    await page.getByTestId("open-capture-identity").click();
+    const captureModal = page.getByTestId("document-capture-modal");
+    await expect(captureModal).toBeVisible();
+    await captureModal.getByRole("tab", { name: "Usar o celular" }).click();
+    await captureModal.getByRole("button", { name: "Simular foto pelo celular" }).click();
+    await expect(captureModal).toHaveCount(0);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Foto enviada pelo celular e validada" }),
+    ).toBeVisible();
+
+    // Analyst Console sees the investor's divergence explanation in both Evidences and SHA-256 Audit Log
+    await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
+    await expect(
+      page.getByText(/Tenho duas residências — Tenho residência fiscal no RJ/),
+    ).toBeVisible();
+    await expect(page.getByText("INVESTOR_EXPLANATION_SUBMITTED")).toBeVisible();
+
+    await selectDemoProfile(page, "TESTE-001");
+    await page.getByRole("button", { name: /Solicitar Reenvio de Documento/ }).click();
+    const composer = page.getByTestId("resubmission-composer");
+    await expect(composer).toBeVisible();
+    await composer.locator("#vp-req-doc").selectOption("identity");
+    await composer.locator("#vp-req-reason").selectOption("blur");
+    await composer.getByRole("button", { name: "Enviar solicitação" }).click();
+    await expect(composer).toHaveCount(0);
+
+    // Investor sees the targeted request immediately in Acompanhamento and Step 3
+    await page.getByRole("button", { name: "Acompanhamento", exact: true }).click();
+    await expect(page.getByTestId("status-view")).toContainText("Imagem desfocada");
+    await page.getByRole("button", { name: "Reenviar agora" }).first().click();
+    await page.getByRole("button", { name: /Documentos & OCR/ }).click();
+    await expect(page.getByTestId("analyst-request-banner-identity")).toContainText(
+      "Imagem desfocada",
+    );
+  });
 });

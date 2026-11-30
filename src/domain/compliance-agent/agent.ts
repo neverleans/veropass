@@ -168,6 +168,27 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
   // Build real clickable evidences backed by `/api/sources/[id]`
   const evidences: AgentEvidence[] = [];
 
+  if (investorCase.divergenceExplanation) {
+    const exp = investorCase.divergenceExplanation;
+    const kindPt =
+      exp.kind === "two_residences" ? "Tenho duas residências" : "Mudei recentemente";
+    const kindEn = exp.kind === "two_residences" ? "I have two residences" : "I moved recently";
+    const attachPt = exp.attachmentName ? ` · anexo ${exp.attachmentName}` : "";
+    const attachEn = exp.attachmentName ? ` · attachment ${exp.attachmentName}` : "";
+    evidences.push({
+      id: "ev-investor-explanation",
+      sourceId: "screening-limpo",
+      sourceName: "Justificativa do investidor (Cofre)",
+      sourceUrl: "/api/sources/screening-limpo",
+      syntheticBadge: "FICTÍCIO",
+      severity: "info",
+      finding: {
+        pt: `${kindPt}${exp.note ? ` — ${exp.note}` : ""}${attachPt}. Aguardando validação humana do analista.`,
+        en: `${kindEn}${exp.note ? ` — ${exp.note}` : ""}${attachEn}. Awaiting human analyst validation.`,
+      },
+    });
+  }
+
   for (const rec of matchedRecords) {
     evidences.push({
       id: `ev-${rec.id}`,

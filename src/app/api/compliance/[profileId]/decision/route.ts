@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
+import { CATEGORY_LABELS, RESUBMISSION_REASON_LABELS } from "@/domain/onboarding/labels";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
 import { issueSdJwtCredential } from "@/domain/credentials/sd-jwt";
 import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
@@ -10,6 +11,13 @@ const DecisionSchema = z.object({
   decision: z.enum(["approved", "action_required", "rejected"]),
   analystName: z.string().min(2).max(100),
   justification: z.string().min(5).max(800),
+  resubmissionRequest: z
+    .object({
+      category: z.enum(["identity", "proof_of_address", "tax_origin", "contract"]),
+      reasonCode: z.enum(["crop", "blur", "expired", "mismatch", "other"]),
+      message: z.string().min(5).max(400),
+    })
+    .optional(),
 });
 
 export async function POST(
@@ -67,6 +75,40 @@ export async function POST(
       en: `Human decision recorded (${parsed.data.decision}) by ${parsed.data.analystName}: "${parsed.data.justification}"`,
     },
   });
+
+  if (parsed.data.decision === "action_required" && parsed.data.resubmissionRequest) {
+    const req = parsed.data.resubmissionRequest;
+    const reasonLabel = RESUBMISSION_REASON_LABELS[req.reasonCode];
+    const existing = investorCase.resubmissionRequests ?? [];
+    investorCase.resubmissionRequests = [
+      ...existing,
+      {
+        id: `req-${Date.now()}`,
+        category: req.category,
+        reasonCode: req.reasonCode,
+        reasonLabel,
+        message: req.message.trim(),
+        requestedBy: parsed.data.analystName,
+        requestedAt: decidedAt,
+        resolved: false,
+      },
+    ];
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: "analyst",
+      actorName: parsed.data.analystName,
+      action: "RESUBMISSION_REQUESTED",
+      summary: {
+        pt: `Solicitação de reenvio (${CATEGORY_LABELS[req.category].pt} · ${reasonLabel.pt}): "${req.message.trim()}"`,
+        en: `Document re-upload requested (${CATEGORY_LABELS[req.category].en} · ${reasonLabel.en}): "${req.message.trim()}"`,
+      },
+    });
+  } else if (parsed.data.decision === "approved" && investorCase.resubmissionRequests?.length) {
+    investorCase.resubmissionRequests = investorCase.resubmissionRequests.map((r) => ({
+      ...r,
+      resolved: true,
+    }));
+  }
 
   if (parsed.data.decision === "approved") {
     const credential = await issueSdJwtCredential(investorCase, parsed.data.analystName);

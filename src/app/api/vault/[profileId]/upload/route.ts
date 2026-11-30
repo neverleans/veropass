@@ -95,10 +95,19 @@ export async function POST(
   const updatedDoc = investorCase.documents.find((d) => d.category === parsed.data.category)!;
   const latest = updatedDoc.versions[updatedDoc.versions.length - 1];
 
+  // Auto-resolve matching analyst resubmission requests once a readable version is uploaded
+  if (latest.status !== "rejected" && investorCase.resubmissionRequests?.length) {
+    investorCase.resubmissionRequests = investorCase.resubmissionRequests.map((req) =>
+      req.category === parsed.data.category ? { ...req, resolved: true } : req,
+    );
+  }
+
   const stillHasRejected = investorCase.documents.some(
     (d) => d.versions[d.versions.length - 1]?.status === "rejected",
   );
-  investorCase.status = stillHasRejected ? "action_required" : "under_review";
+  const stillHasOpenRequest = (investorCase.resubmissionRequests ?? []).some((req) => !req.resolved);
+  investorCase.status =
+    stillHasRejected || stillHasOpenRequest ? "action_required" : "under_review";
   investorCase.metrics.lastSavedAt = new Date().toISOString();
 
   session.auditLog = appendAuditEntry(session.auditLog, {

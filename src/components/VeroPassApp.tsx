@@ -6,11 +6,14 @@ import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import ptDict from "@/messages/pt.json";
 import enDict from "@/messages/en.json";
 import type {
+  DivergenceExplanationKind,
+  DocumentCategory,
   DocumentRequirement,
   InvestorCase,
   InvestorFormData,
   LegalGlossaryTerm,
   Locale,
+  ResubmissionReasonCode,
 } from "@/domain/onboarding/types";
 import type { VaultChecklistItem, VaultSearchResponse } from "@/domain/vault/vault-service";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
@@ -218,10 +221,16 @@ export function VeroPassApp() {
   }
 
   async function handleSaveProgress(payload: {
-    form: InvestorFormData;
-    currentStep: number;
-    activeUserSeconds: number;
+    form?: InvestorFormData;
+    currentStep?: number;
+    activeUserSeconds?: number;
     submit?: boolean;
+    resumeEmailSentTo?: string;
+    divergenceExplanation?: {
+      kind: DivergenceExplanationKind;
+      note: string;
+      attachmentName?: string;
+    } | null;
   }) {
     const token = await getSignedToken(sessionId, "investor", profileId);
     await fetch(`/api/onboarding/${profileId}`, {
@@ -308,6 +317,11 @@ export function VeroPassApp() {
     decision: "approved" | "action_required" | "rejected";
     analystName: string;
     justification: string;
+    resubmissionRequest?: {
+      category: DocumentCategory;
+      reasonCode: ResubmissionReasonCode;
+      message: string;
+    };
   }) {
     const token = await getSignedToken(sessionId, "analyst");
     await fetch(`/api/compliance/${profileId}/decision`, {
@@ -373,7 +387,8 @@ export function VeroPassApp() {
     (state?.activeCase.documents.some(
       (doc) => doc.versions[doc.versions.length - 1]?.status === "rejected",
     ) ??
-      false);
+      false) ||
+    (state?.activeCase.resubmissionRequests?.some((req) => !req.resolved) ?? false);
 
   return (
     <div
@@ -537,18 +552,16 @@ export function VeroPassApp() {
               )}
 
               {page === "onboarding" && (
-                <div className="vp-workspace-legacy">
-                  <OnboardingFlow
-                    locale={locale}
-                    dict={dict}
-                    activeCase={state.activeCase}
-                    documentMatrix={state.documentMatrix}
-                    legalGlossary={state.legalGlossary}
-                    onSaveProgress={handleSaveProgress}
-                    onUploadDocument={handleUploadDocument}
-                    onNavigateTab={handleLegacyNavigate}
-                  />
-                </div>
+                <OnboardingFlow
+                  locale={locale}
+                  dict={dict}
+                  activeCase={state.activeCase}
+                  documentMatrix={state.documentMatrix}
+                  legalGlossary={state.legalGlossary}
+                  onSaveProgress={handleSaveProgress}
+                  onUploadDocument={handleUploadDocument}
+                  onNavigatePage={setPage}
+                />
               )}
 
               {page === "vault" && (
