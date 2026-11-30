@@ -4,14 +4,14 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronRight,
   Clock,
-  FileSearch,
-  History,
+  FileText,
   Lock,
   Search,
   ShieldAlert,
 } from "lucide-react";
-import type { InvestorCase, Locale } from "@/domain/onboarding/types";
+import type { DocumentCategory, InvestorCase, Locale } from "@/domain/onboarding/types";
 import {
   CATEGORY_LABELS,
   CHECKLIST_STATE_LABELS,
@@ -38,15 +38,21 @@ const SUGGESTED_QUERIES: Record<Locale, string[]> = {
     "Qual o endereço do cliente?",
     "Quais documentos estão pendentes ou vencendo?",
     "Qual a origem dos recursos e W-8BEN?",
-    "Qual o preço da ação da Apple? (teste abstenção)",
+    "Qual o preço da ação da Apple? (fora do escopo)",
   ],
   en: [
     "What is the client's address?",
     "Which documents are pending or expiring?",
     "What is the source of funds and W-8BEN?",
-    "What is Apple's stock price? (abstention test)",
+    "What is Apple's stock price? (out of scope)",
   ],
 };
+
+function formatIsoShortDate(iso: string, locale: Locale): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return d.toLocaleDateString(locale === "pt" ? "pt-BR" : "en-US");
+}
 
 export function VaultWorkspace({
   locale,
@@ -57,9 +63,14 @@ export function VaultWorkspace({
   onRunIdorProof,
   onRunForgedTokenProof,
 }: Props) {
+  const isPt = locale === "pt";
   const [query, setQuery] = useState("");
   const [searchResult, setSearchResult] = useState<VaultSearchResponse | null>(null);
   const [searching, setSearching] = useState(false);
+
+  const [openCategories, setOpenCategories] = useState<Partial<Record<DocumentCategory, boolean>>>(
+    {},
+  );
 
   const [idorResult, setIdorResult] = useState<{
     status: number;
@@ -68,11 +79,22 @@ export function VaultWorkspace({
   } | null>(null);
   const [testingIdor, setTestingIdor] = useState(false);
 
-  // Clear cross-profile ghost results immediately when switching investor profile
+  // Clear cross-profile ghost results and auto-open multi-version or rejected documents
   useEffect(() => {
     setSearchResult(null);
     setQuery("");
   }, [activeCase.profileId]);
+
+  useEffect(() => {
+    const defaults: Partial<Record<DocumentCategory, boolean>> = {};
+    for (const doc of activeCase.documents) {
+      const latest = doc.versions[doc.versions.length - 1];
+      if (doc.versions.length > 1 || latest?.status === "rejected") {
+        defaults[doc.category] = true;
+      }
+    }
+    setOpenCategories((prev) => ({ ...defaults, ...prev }));
+  }, [activeCase.profileId, activeCase.documents]);
 
   async function executeSearch(q: string) {
     if (q.trim().length < 2) return;
@@ -106,54 +128,53 @@ export function VaultWorkspace({
     }
   }
 
-  return (
-    <div className="animate-focus-in space-y-6">
-      {/* Natural-Language Vault Search */}
-      <section className="glass-card rounded-2xl p-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-xl font-semibold text-white">{dict.vaultTitle}</h2>
-            <p className="mt-0.5 text-xs text-slate-400">{dict.vaultSubtitle}</p>
-          </div>
-          <span className="self-start rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-300">
-            {activeCase.code} · {activeCase.documents.length}{" "}
-            {locale === "pt" ? "categorias" : "categories"}
-          </span>
-        </div>
+  const attentionCount = checklist.filter((item) => item.state !== "ok").length;
+  const vaultSummary = attentionCount
+    ? isPt
+      ? `${attentionCount} de ${checklist.length} exigem atenção`
+      : `${attentionCount} of ${checklist.length} need attention`
+    : isPt
+      ? "Tudo em dia"
+      : "All up to date";
 
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Natural-Language Vault Search */}
+      <section className="vp-card flex flex-col gap-4 p-5 sm:p-6">
         <form
-          className="mt-4 flex flex-col gap-2.5 sm:flex-row"
+          className="flex flex-col gap-2.5 sm:flex-row"
           onSubmit={(e) => {
             e.preventDefault();
             void executeSearch(query);
           }}
         >
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[var(--vp-text-faint)]" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={dict.nlSearchPlaceholder}
-              className="w-full rounded-xl border border-white/15 bg-slate-950/80 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              aria-label={dict.nlSearchPlaceholder}
+              className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] pl-9 pr-3 text-sm text-[var(--vp-text)] placeholder:text-[var(--vp-text-disabled)] focus:border-[var(--vp-accent)] focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={searching}
-            className="rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="h-10 shrink-0 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:opacity-50"
           >
-            {searching ? "..." : dict.nlSearchBtn}
+            {searching ? "…" : dict.nlSearchBtn}
           </button>
         </form>
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {SUGGESTED_QUERIES[locale].map((sample) => (
             <button
               key={sample}
               type="button"
               onClick={() => void executeSearch(sample)}
-              className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-slate-300 transition hover:border-emerald-400/40 hover:text-white"
+              className="h-7 rounded-full border border-[var(--vp-border)] bg-transparent px-3 text-xs text-[var(--vp-text-muted)] transition hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
             >
               {sample}
             </button>
@@ -161,35 +182,35 @@ export function VaultWorkspace({
         </div>
 
         {searchResult && (
-          <div
-            className={`mt-4 rounded-xl border p-4 ${
-              searchResult.answered
-                ? "border-emerald-500/30 bg-emerald-500/[0.06]"
-                : "border-amber-500/30 bg-amber-500/[0.06]"
-            }`}
-          >
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <FileSearch className="h-4 w-4 text-emerald-300" />
-              <span className="text-white">
-                {searchResult.answered
-                  ? locale === "pt"
-                    ? "Resposta fundamentada no Cofre"
-                    : "Vault-grounded answer"
-                  : locale === "pt"
-                    ? "Abstenção honesta (fora da base documental)"
-                    : "Honest abstention (outside vault scope)"}
-              </span>
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-100">
+          <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4">
+            <span
+              className="inline-flex h-[22px] self-start items-center rounded-md px-2 text-xs font-medium"
+              style={{
+                color: searchResult.answered ? "var(--vp-accent)" : "var(--vp-warn)",
+                backgroundColor: searchResult.answered
+                  ? "var(--vp-accent-soft)"
+                  : "var(--vp-warn-soft)",
+              }}
+            >
+              {searchResult.answered
+                ? isPt
+                  ? "Resposta fundamentada no Cofre"
+                  : "Vault-grounded answer"
+                : isPt
+                  ? "Fora do escopo do cofre (abstenção honesta)"
+                  : "Outside vault scope (honest abstention)"}
+            </span>
+            <p className="text-sm leading-relaxed text-[var(--vp-text)]">
               {searchResult.answer[locale]}
             </p>
             {searchResult.citations.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {searchResult.citations.map((cit) => (
                   <span
                     key={`${cit.documentId}-v${cit.version}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-cyan-200"
+                    className="inline-flex h-[26px] items-center gap-1.5 rounded-md bg-[rgba(var(--vp-ink-rgb),0.05)] px-2 font-mono text-xs text-[var(--vp-text-secondary)]"
                   >
+                    <FileText className="h-3 w-3 text-[var(--vp-text-faint)]" />
                     <span>
                       {cit.fileName} (v{cit.version})
                     </span>
@@ -201,110 +222,174 @@ export function VaultWorkspace({
         )}
       </section>
 
-      {/* Checklist of Missing / Rejected / Expiring Docs */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {checklist.map((item) => {
-          const badgeColor =
-            item.state === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-              : item.state === "rejected" || item.state === "expired" || item.state === "missing"
-                ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                : "border-amber-500/40 bg-amber-500/10 text-amber-300";
-
-          return (
-            <div key={item.category} className="glass-card rounded-2xl p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${badgeColor}`}>
-                  {CHECKLIST_STATE_LABELS[item.state][locale]}
-                </span>
-                <span className="font-mono text-[11px] text-slate-400">v{item.currentVersion}</span>
-              </div>
-              <p className="mt-2.5 text-xs font-semibold text-white">{item.title[locale]}</p>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-                {item.note[locale]}
-              </p>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Immutable Version History (v1 -> v2) */}
-      <section className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2">
-          <History className="h-4 w-4 text-cyan-400" />
-          <h3 className="font-display text-base font-semibold text-white">
-            {locale === "pt"
-              ? "Histórico Imutável de Versões & Extrações OCR"
-              : "Immutable Version History & OCR Extractions"}
-          </h3>
+      {/* Collapsible Versioned Documents Table */}
+      <section className="vp-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[var(--vp-border)] px-5 py-4">
+          <h2 className="text-sm font-semibold text-[var(--vp-text)]">
+            {isPt ? "Documentos" : "Documents"}
+          </h2>
+          <span className="text-xs text-[var(--vp-text-muted)]">{vaultSummary}</span>
         </div>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {activeCase.documents.map((doc) => (
-            <div
-              key={doc.documentId}
-              className="rounded-xl border border-white/10 bg-slate-950/50 p-4"
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-cyan-300">
-                  {CATEGORY_LABELS[doc.category][locale]}
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  {doc.versions.length} {locale === "pt" ? "versão(ões)" : "version(s)"}
-                </span>
-              </div>
-              <div className="space-y-3">
-                {doc.versions.map((ver) => (
-                  <div
-                    key={ver.versionId}
-                    className={`rounded-lg border p-3 ${
-                      ver.status === "rejected"
-                        ? "border-rose-500/35 bg-rose-500/[0.06]"
-                        : ver.status === "superseded"
-                          ? "border-white/10 bg-white/[0.01] opacity-75"
-                          : "border-emerald-500/25 bg-emerald-500/[0.04]"
+        <div className="flex flex-col divide-y divide-[var(--vp-border)]">
+          {activeCase.documents.map((doc) => {
+            const check = checklist.find((c) => c.category === doc.category);
+            const latest = doc.versions[doc.versions.length - 1];
+            const isOpen = Boolean(openCategories[doc.category]);
+            const hasMismatch =
+              latest?.status === "ocr_verified" &&
+              latest.extractedFields.some((f) => !f.matchesForm);
+
+            const dotColor =
+              latest?.status === "rejected" || check?.state === "expired" || check?.state === "missing"
+                ? "var(--vp-danger)"
+                : hasMismatch || check?.state === "expiring_soon"
+                  ? "var(--vp-warn)"
+                  : "var(--vp-accent)";
+
+            const stateLabel = hasMismatch
+              ? isPt
+                ? "Divergente"
+                : "Mismatch"
+              : check
+                ? CHECKLIST_STATE_LABELS[check.state][locale]
+                : DOC_STATUS_LABELS[latest.status][locale];
+
+            return (
+              <div key={doc.documentId}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() =>
+                    setOpenCategories((prev) => ({
+                      ...prev,
+                      [doc.category]: !prev[doc.category],
+                    }))
+                  }
+                  className="flex w-full flex-wrap items-center gap-3.5 px-5 py-3.5 text-left transition hover:bg-[rgba(var(--vp-ink-rgb),0.025)]"
+                >
+                  <ChevronRight
+                    className={`h-4 w-4 shrink-0 text-[var(--vp-text-faint)] transition-transform ${
+                      isOpen ? "rotate-90" : ""
                     }`}
-                  >
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 font-mono font-bold text-white">
-                        {ver.status === "ocr_verified" ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : ver.status === "rejected" ? (
-                          <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
-                        ) : (
-                          <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        )}
-                        v{ver.version} · {DOC_STATUS_LABELS[ver.status][locale]}
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        sha256:{ver.sha256.slice(0, 10)}…
-                      </span>
-                    </div>
-                    <SyntheticDocPreview
-                      kind={ver.syntheticPreviewKind}
-                      fileName={ver.fileName}
-                      fullName={activeCase.form.fullName}
-                      locale={locale}
+                  />
+                  <span className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+                    <span className="text-sm font-medium text-[var(--vp-text)]">
+                      {CATEGORY_LABELS[doc.category][locale]}
+                    </span>
+                    <span className="text-xs text-[var(--vp-text-muted)]">
+                      {check?.note[locale]}
+                    </span>
+                  </span>
+
+                  <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: dotColor }}
                     />
+                    <span>{stateLabel}</span>
+                  </span>
+
+                  <span className="min-w-[76px] text-right font-mono text-xs text-[var(--vp-text-muted)]">
+                    {doc.versions.length}{" "}
+                    {doc.versions.length > 1
+                      ? isPt
+                        ? "versões"
+                        : "versions"
+                      : isPt
+                        ? "versão"
+                        : "version"}
+                  </span>
+
+                  {latest?.expiresAt && (
+                    <span className="hidden min-w-[100px] text-right font-mono text-xs text-[var(--vp-text-faint)] sm:inline">
+                      {isPt ? "até " : "until "}
+                      {formatIsoShortDate(latest.expiresAt, locale)}
+                    </span>
+                  )}
+                </button>
+
+                {isOpen && (
+                  <div className="grid gap-3.5 px-5 pb-5 pt-1 sm:grid-cols-2 sm:pl-12">
+                    {[...doc.versions].reverse().map((ver) => (
+                      <div
+                        key={ver.versionId}
+                        className={`flex flex-col gap-2.5 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-3.5 ${
+                          ver.status === "superseded" ? "opacity-75" : ""
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="flex items-center gap-1.5 font-mono font-semibold text-[var(--vp-text)]">
+                            {ver.status === "ocr_verified" ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--vp-accent)]" />
+                            ) : ver.status === "rejected" ? (
+                              <AlertCircle className="h-3.5 w-3.5 text-[var(--vp-danger)]" />
+                            ) : (
+                              <Clock className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
+                            )}
+                            <span>
+                              v{ver.version} · {DOC_STATUS_LABELS[ver.status][locale]}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--vp-text-faint)]">
+                            sha256:{ver.sha256.slice(0, 10)}…
+                          </span>
+                        </div>
+
+                        <SyntheticDocPreview
+                          kind={ver.syntheticPreviewKind}
+                          fileName={ver.fileName}
+                          fullName={activeCase.form.fullName}
+                          locale={locale}
+                        />
+
+                        {ver.extractedFields.length > 0 && (
+                          <div className="flex flex-col gap-1 pt-0.5">
+                            {ver.extractedFields.map((field) => (
+                              <div
+                                key={field.key}
+                                className="flex items-center justify-between gap-3 text-xs"
+                              >
+                                <span className="text-[var(--vp-text-faint)]">
+                                  {field.label[locale]}
+                                </span>
+                                <span
+                                  className="truncate text-right font-medium"
+                                  style={{
+                                    color: field.matchesForm
+                                      ? "var(--vp-text-secondary)"
+                                      : "var(--vp-warn)",
+                                  }}
+                                >
+                                  {field.value}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* Live Server-Side Anti-IDOR Proof Card (04-guia.md L39 & OWASP Authorization) */}
-      <section className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/[0.07] via-[#0d1628] to-[#080e1a] p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15 text-cyan-300">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-base font-semibold text-white">{dict.idorTitle}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">{dict.idorDesc}</p>
-            </div>
+      {/* Live Server-Side Security Proof Card (Anti-IDOR 403 + Forged HMAC Token 401) */}
+      <section className="vp-card flex flex-col gap-3.5 p-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] text-[var(--vp-text-muted)]">
+            <Lock className="h-4 w-4" />
+          </span>
+
+          <div className="min-w-[260px] flex-1">
+            <h3 className="text-sm font-semibold text-[var(--vp-text)]">{dict.idorTitle}</h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--vp-text-muted)]">
+              {dict.idorDesc}
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -312,44 +397,45 @@ export function VaultWorkspace({
               type="button"
               disabled={testingIdor}
               onClick={() => void handleIdorTest()}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/30"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.06)] disabled:opacity-50"
             >
-              <ShieldAlert className="h-4 w-4" />
-              <span>{testingIdor ? "..." : dict.idorBtn}</span>
+              <ShieldAlert className="h-3.5 w-3.5 text-[var(--vp-accent-text)]" />
+              <span>{testingIdor ? "…" : dict.idorBtn}</span>
             </button>
             <button
               type="button"
               disabled={testingIdor}
               onClick={() => void handleForgedTokenTest()}
-              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/25"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)] disabled:opacity-50"
             >
-              <Lock className="h-3.5 w-3.5" />
+              <Lock className="h-3.5 w-3.5 text-[var(--vp-warn)]" />
               <span>
-                {locale === "pt" ? "Testar Token Forjado (401)" : "Test Forged Token (401)"}
+                {isPt ? "Testar Token Forjado (401)" : "Test Forged Token (401)"}
               </span>
             </button>
           </div>
         </div>
 
         {idorResult && (
-          <div className="mt-4 rounded-xl border border-emerald-500/30 bg-slate-950/90 p-4 font-mono text-xs">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-emerald-400">
-                {idorResult.kind === "forged"
-                  ? locale === "pt"
-                    ? `HTTP ${idorResult.status} · ASSINATURA HMAC-SHA256 INVÁLIDA BLOQUEADA`
-                    : `HTTP ${idorResult.status} · FORGED HMAC-SHA256 TOKEN BLOCKED`
-                  : locale === "pt"
-                    ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
-                    : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
+          <div className="flex flex-col gap-2 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4 font-mono text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold text-[var(--vp-accent-text)]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>
+                  {idorResult.kind === "forged"
+                    ? isPt
+                      ? `HTTP ${idorResult.status} · ASSINATURA HMAC-SHA256 INVÁLIDA BLOQUEADA`
+                      : `HTTP ${idorResult.status} · FORGED HMAC-SHA256 TOKEN BLOCKED`
+                    : isPt
+                      ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
+                      : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
+                </span>
               </span>
-              <span className="text-[10px] text-slate-400">
-                {locale === "pt"
-                  ? "Registrado na trilha SHA-256"
-                  : "Logged to SHA-256 Audit Chain"}
+              <span className="text-[11px] text-[var(--vp-text-faint)]">
+                {isPt ? "Registrado na trilha SHA-256" : "Logged to SHA-256 Audit Chain"}
               </span>
             </div>
-            <pre className="overflow-x-auto text-[11px] leading-relaxed text-slate-300">
+            <pre className="m-0 overflow-x-auto text-xs leading-relaxed text-[var(--vp-text-muted)]">
               {JSON.stringify(idorResult.body, null, 2)}
             </pre>
           </div>

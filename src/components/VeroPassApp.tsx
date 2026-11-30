@@ -565,47 +565,41 @@ export function VeroPassApp() {
               )}
 
               {page === "vault" && (
-                <div className="vp-workspace-legacy">
-                  <VaultWorkspace
-                    locale={locale}
-                    dict={dict}
-                    activeCase={state.activeCase}
-                    checklist={state.checklist}
-                    onSearchVault={handleSearchVault}
-                    onRunIdorProof={handleRunIdorProof}
-                    onRunForgedTokenProof={handleRunForgedTokenProof}
-                  />
-                </div>
+                <VaultWorkspace
+                  locale={locale}
+                  dict={dict}
+                  activeCase={state.activeCase}
+                  checklist={state.checklist}
+                  onSearchVault={handleSearchVault}
+                  onRunIdorProof={handleRunIdorProof}
+                  onRunForgedTokenProof={handleRunForgedTokenProof}
+                />
               )}
 
               {page === "analyst" && (
-                <div className="vp-workspace-legacy">
-                  <AnalystConsole
-                    locale={locale}
-                    dict={dict}
-                    activeCase={state.activeCase}
-                    opinion={state.opinion}
-                    auditLog={state.auditLog}
-                    auditChainVerification={state.auditChainVerification}
-                    onRecordDecision={handleRecordDecision}
-                    onRefreshAgent={handleRefreshAgent}
-                    onNavigateTab={handleLegacyNavigate}
-                  />
-                </div>
+                <AnalystConsole
+                  locale={locale}
+                  dict={dict}
+                  activeCase={state.activeCase}
+                  opinion={state.opinion}
+                  auditLog={state.auditLog}
+                  auditChainVerification={state.auditChainVerification}
+                  onRecordDecision={handleRecordDecision}
+                  onRefreshAgent={handleRefreshAgent}
+                  onNavigateTab={handleLegacyNavigate}
+                />
               )}
 
               {page === "passport" && (
-                <div className="vp-workspace-legacy">
-                  <ZeroPiiPassport
-                    locale={locale}
-                    dict={dict}
-                    activeCase={state.activeCase}
-                    credential={state.credential}
-                    onVerifySelective={handleVerifySelective}
-                    onShareMultiCounterparty={handleShareMultiCounterparty}
-                    onNavigateTab={handleLegacyNavigate}
-                  />
-                </div>
+                <ZeroPiiPassport
+                  locale={locale}
+                  dict={dict}
+                  activeCase={state.activeCase}
+                  credential={state.credential}
+                  onVerifySelective={handleVerifySelective}
+                  onShareMultiCounterparty={handleShareMultiCounterparty}
+                  onNavigateTab={handleLegacyNavigate}
+                />
               )}
             </div>
           )}

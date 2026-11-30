@@ -18,6 +18,7 @@ export function MultiCounterpartySimulator({
   credentialId,
   onShareMultiCounterparty,
 }: Props) {
+  const isPt = locale === "pt";
   const [loading, setLoading] = useState(false);
   const [bundle, setBundle] = useState<MultiCounterpartyBundle | null>(null);
 
@@ -36,26 +37,26 @@ export function MultiCounterpartySimulator({
   }
 
   return (
-    <section className="glass-card rounded-2xl p-6">
+    <section className="vp-card flex flex-col gap-5 p-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-cyan-200">
+        <div className="flex flex-col gap-1">
+          <span className="inline-flex self-start items-center gap-1.5 rounded-md bg-[var(--vp-info-soft)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vp-info)]">
             <Globe2 className="h-3.5 w-3.5" />
             <span>
-              {locale === "pt"
+              {isPt
                 ? "Digital Wealth Operating Layer · Dias em vez de meses"
                 : "Digital Wealth Operating Layer · Days instead of months"}
             </span>
           </span>
-          <h3 className="mt-2 font-display text-lg font-semibold text-white">
-            {locale === "pt"
+          <h3 className="mt-1 text-[15px] font-semibold text-[var(--vp-text)]">
+            {isPt
               ? "Passaporte Reutilizável Multi-Contraparte (Zero-PII)"
               : "Reusable Multi-Counterparty Passport (Zero-PII)"}
           </h3>
-          <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-slate-400">
-            {locale === "pt"
-              ? "Em estruturas internacionais de patrimônio, o investidor costuma reenviar documentos para custodiante, gestora e MFO. Com o VeroPass, 1 único onboarding de < 5 min gera 3 provas Ed25519 isoladas — cada instituição recebe apenas os atributos mínimos e ZERO dado pessoal."
-              : "In cross-border wealth structures, investors normally re-upload documents across custodian, asset manager, and MFO. With VeroPass, 1 single < 5 min onboarding produces 3 isolated Ed25519 proofs — each counterparty receives only minimum claims and ZERO personal data."}
+          <p className="max-w-2xl text-xs leading-relaxed text-[var(--vp-text-muted)]">
+            {isPt
+              ? "Em estruturas internacionais de patrimônio, o investidor costuma reenviar documentos para custodiante, gestora e MFO. Com o VeroPass, 1 único onboarding gera 3 provas Ed25519 isoladas — cada instituição recebe apenas os atributos mínimos e ZERO dado pessoal."
+              : "In cross-border wealth structures, investors normally re-upload documents across custodian, asset manager, and MFO. With VeroPass, 1 single onboarding produces 3 isolated Ed25519 proofs — each counterparty receives only minimum claims and ZERO personal data."}
           </p>
         </div>
 
@@ -63,13 +64,13 @@ export function MultiCounterpartySimulator({
           type="button"
           disabled={loading}
           onClick={() => void handleShare()}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--vp-border-strong)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-4 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.07)] disabled:opacity-50"
         >
-          <Share2 className="h-4 w-4" />
+          <Share2 className="h-4 w-4 text-[var(--vp-accent-text)]" />
           <span>
             {loading
-              ? "..."
-              : locale === "pt"
+              ? "…"
+              : isPt
                 ? "Compartilhar Passaporte com 3 Contrapartes"
                 : "Share Passport Across 3 Counterparties"}
           </span>
@@ -77,18 +78,18 @@ export function MultiCounterpartySimulator({
       </div>
 
       {bundle && (
-        <div data-testid="multi-counterparty-results" className="mt-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 font-mono text-xs text-emerald-200">
-            <span className="flex items-center gap-2 font-bold">
-              <CheckCircle2 className="h-4 w-4 text-emerald-300" />
+        <div data-testid="multi-counterparty-results" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-[var(--vp-accent-soft)] px-4 py-2.5 font-mono text-xs text-[var(--vp-accent-text)]">
+            <span className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                {locale === "pt"
-                  ? `3/3 CONTRAPARTES VERIFICADAS (Ed25519) · ZERO REENVIO DE DOCUMENTOS`
-                  : `3/3 COUNTERPARTIES VERIFIED (Ed25519) · ZERO DOCUMENT RE-UPLOADS`}
+                {isPt
+                  ? "3/3 CONTRAPARTES VERIFICADAS (Ed25519) · ZERO REENVIO DE DOCUMENTOS"
+                  : "3/3 COUNTERPARTIES VERIFIED (Ed25519) · ZERO DOCUMENT RE-UPLOADS"}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 rounded bg-slate-950/75 px-2 py-0.5 text-[10px]">
-              <EyeOff className="h-3 w-3 text-cyan-300" />
+            <span className="inline-flex items-center gap-1 rounded bg-[var(--vp-bg)] px-2 py-0.5 text-[11px] text-[var(--vp-text-secondary)]">
+              <EyeOff className="h-3 w-3 text-[var(--vp-info)]" />
               <span>zeroPiiAcrossAll: {String(bundle.zeroPiiAcrossAll)}</span>
             </span>
           </div>
@@ -97,43 +98,45 @@ export function MultiCounterpartySimulator({
             {bundle.results.map(({ counterparty, verification, presentationPreview }) => (
               <div
                 key={counterparty.id}
-                className="flex flex-col justify-between rounded-xl border border-white/10 bg-slate-950/75 p-4"
+                className="flex flex-col justify-between rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--vp-info)]">
                       <Building2 className="h-3.5 w-3.5" />
                       <span>{counterparty.jurisdiction[locale]}</span>
                     </span>
-                    <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
+                    <span className="rounded bg-[var(--vp-accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--vp-accent-text)]">
                       {verification.valid ? "ED25519 · ZERO-PII" : "INVALID"}
                     </span>
                   </div>
 
-                  <h4 className="mt-2 text-sm font-bold text-white">
+                  <h4 className="mt-2 text-sm font-semibold text-[var(--vp-text)]">
                     {counterparty.name[locale]}
                   </h4>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--vp-text-muted)]">
                     {counterparty.roleDescription[locale]}
                   </p>
 
-                  <div className="mt-3 rounded-lg border border-white/10 bg-[#070b14] p-2.5 font-mono text-[10px]">
-                    <p className="mb-1 uppercase text-slate-500">
-                      {locale === "pt" ? "Claims revelados:" : "Disclosed claims:"}
+                  <div className="mt-3 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] p-2.5 font-mono text-[11px]">
+                    <p className="mb-1 text-[10px] uppercase text-[var(--vp-text-faint)]">
+                      {isPt ? "Claims revelados:" : "Disclosed claims:"}
                     </p>
-                    <pre className="overflow-x-auto text-emerald-300">
+                    <pre className="m-0 overflow-x-auto text-[var(--vp-accent-text)]">
                       {JSON.stringify(verification.disclosedClaims, null, 2)}
                     </pre>
                   </div>
                 </div>
 
-                <div className="mt-3 border-t border-white/10 pt-2.5 font-mono text-[10px] text-slate-400">
-                  <p className="text-cyan-300">
-                    {locale === "pt"
+                <div className="mt-3 border-t border-[var(--vp-border)] pt-2.5 font-mono text-[11px] text-[var(--vp-text-muted)]">
+                  <p className="text-[var(--vp-text-secondary)]">
+                    {isPt
                       ? `Ocultos: ${verification.hiddenClaimsCount} claims (CPF/Nome/Endereço blindados)`
                       : `Hidden: ${verification.hiddenClaimsCount} claims (Tax ID/Name/Address shielded)`}
                   </p>
-                  <p className="mt-1 truncate text-slate-500">{presentationPreview}</p>
+                  <p className="mt-1 truncate text-[10px] text-[var(--vp-text-faint)]">
+                    {presentationPreview}
+                  </p>
                 </div>
               </div>
             ))}
