@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyAllCounterparties } from "@/domain/credentials/counterparties";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import {
+  attachSessionStateHeader,
+  getOrCreateDemoSession,
+  persistDemoSession,
+} from "@/infrastructure/demo-store";
 import { extractSessionId } from "@/infrastructure/session-auth";
 
 const BundleRequestSchema = z.object({
@@ -11,7 +15,7 @@ const BundleRequestSchema = z.object({
 
 export async function POST(request: Request) {
   const sessionId = extractSessionId(request.headers);
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(sessionId, request.headers);
 
   const body = await request.json();
   const parsed = BundleRequestSchema.safeParse(body);
@@ -46,5 +50,5 @@ export async function POST(request: Request) {
   });
   persistDemoSession(session);
 
-  return NextResponse.json(bundle);
+  return attachSessionStateHeader(NextResponse.json(bundle), session);
 }

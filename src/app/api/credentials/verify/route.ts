@@ -24,7 +24,7 @@ const VerifySchema = z.object({
 
 export async function POST(request: Request) {
   const sessionId = extractSessionId(request.headers);
-  const session = getOrCreateDemoSession(sessionId);
+  const session = getOrCreateDemoSession(sessionId, request.headers);
 
   const body = await request.json();
   const parsed = VerifySchema.safeParse(body);

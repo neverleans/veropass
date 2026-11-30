@@ -79,7 +79,51 @@ export function VeroPassApp() {
 
   const dict = locale === "pt" ? ptDict : enDict;
   const tokenCacheRef = useRef<Record<string, string>>({});
+  const signedStateRef = useRef<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const readSignedState = useCallback((): string | null => {
+    if (signedStateRef.current) return signedStateRef.current;
+    if (typeof window === "undefined") return null;
+    try {
+      const saved = window.sessionStorage.getItem("veropass_signed_state");
+      if (saved) signedStateRef.current = saved;
+      return saved;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const saveSignedState = useCallback((token: string | null) => {
+    signedStateRef.current = token;
+    if (typeof window === "undefined") return;
+    try {
+      if (token) {
+        window.sessionStorage.setItem("veropass_signed_state", token);
+      } else {
+        window.sessionStorage.removeItem("veropass_signed_state");
+      }
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, []);
+
+  const apiFetch = useCallback(
+    async (input: string, init?: RequestInit): Promise<Response> => {
+      const headers = new Headers(init?.headers);
+      const currentState = readSignedState();
+      if (currentState && !headers.has("x-veropass-state")) {
+        headers.set("x-veropass-state", currentState);
+      }
+      const res = await fetch(input, { ...init, headers });
+      const nextState = res.headers.get("x-veropass-state");
+      if (nextState) {
+        saveSignedState(nextState);
+      }
+      return res;
+    },
+    [readSignedState, saveSignedState],
+  );
 
   const flashToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -160,13 +204,16 @@ export function VeroPassApp() {
       try {
         setLoadError(false);
         const token = await getSignedToken(sid, "analyst");
-        const res = await fetch(`/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`, {
-          headers: {
-            "x-veropass-session": sid,
-            "x-veropass-token": token,
+        const res = await apiFetch(
+          `/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`,
+          {
+            headers: {
+              "x-veropass-session": sid,
+              "x-veropass-token": token,
+            },
+            cache: "no-store",
           },
-          cache: "no-store",
-        });
+        );
         if (!res.ok) {
           setLoadError(true);
           return;
@@ -177,7 +224,7 @@ export function VeroPassApp() {
         setLoadError(true);
       }
     },
-    [getSignedToken],
+    [apiFetch, getSignedToken],
   );
 
   useEffect(() => {
@@ -214,7 +261,8 @@ export function VeroPassApp() {
   async function handleConfirmResetDemo() {
     setResetting(true);
     try {
-      await fetch("/api/demo/reset", {
+      saveSignedState(null);
+      await apiFetch("/api/demo/reset", {
         method: "POST",
         headers: { "x-veropass-session": sessionId },
       });
@@ -239,7 +287,7 @@ export function VeroPassApp() {
     } | null;
   }) {
     const token = await getSignedToken(sessionId, "investor", profileId);
-    await fetch(`/api/onboarding/${profileId}`, {
+    await apiFetch(`/api/onboarding/${profileId}`, {
       method: "PATCH",
       headers: {
         "content-type": "application/json",
@@ -262,7 +310,7 @@ export function VeroPassApp() {
     ocrFields?: BrowserOcrDraftField[];
   }) {
     const token = await getSignedToken(sessionId, "investor", profileId);
-    await fetch(`/api/vault/${profileId}/upload`, {
+    await apiFetch(`/api/vault/${profileId}/upload`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -276,7 +324,7 @@ export function VeroPassApp() {
 
   async function handleSearchVault(query: string): Promise<VaultSearchResponse> {
     const token = await getSignedToken(sessionId, "analyst");
-    const res = await fetch(`/api/vault/${profileId}/search`, {
+    const res = await apiFetch(`/api/vault/${profileId}/search`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -291,7 +339,7 @@ export function VeroPassApp() {
   async function handleRunIdorProof() {
     // Real server-signed HMAC-SHA256 token for Investor TESTE-002 attempting to access TESTE-001's vault
     const investorTwoToken = await getSignedToken(sessionId, "investor", "TESTE-002");
-    const res = await fetch("/api/vault/TESTE-001", {
+    const res = await apiFetch("/api/vault/TESTE-001", {
       method: "GET",
       headers: {
         "x-veropass-session": sessionId,
@@ -307,7 +355,7 @@ export function VeroPassApp() {
     // Tampered HMAC signature attempting to spoof role=analyst -> MUST be rejected with HTTP 401
     const investorToken = await getSignedToken(sessionId, "investor", "TESTE-002");
     const tamperedToken = `${investorToken.slice(0, -4)}AAAA`;
-    const res = await fetch("/api/vault/TESTE-001", {
+    const res = await apiFetch("/api/vault/TESTE-001", {
       method: "GET",
       headers: {
         "x-veropass-session": sessionId,
@@ -330,7 +378,7 @@ export function VeroPassApp() {
     };
   }) {
     const token = await getSignedToken(sessionId, "analyst");
-    await fetch(`/api/compliance/${profileId}/decision`, {
+    await apiFetch(`/api/compliance/${profileId}/decision`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -344,7 +392,7 @@ export function VeroPassApp() {
 
   async function handleRefreshAgent() {
     const token = await getSignedToken(sessionId, "analyst");
-    await fetch(`/api/compliance/${profileId}/refresh`, {
+    await apiFetch(`/api/compliance/${profileId}/refresh`, {
       method: "POST",
       headers: {
         "x-veropass-session": sessionId,
@@ -355,7 +403,7 @@ export function VeroPassApp() {
   }
 
   async function handleVerifySelective(selectedClaims: SelectableClaimKey[]) {
-    const res = await fetch("/api/credentials/verify", {
+    const res = await apiFetch("/api/credentials/verify", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -373,7 +421,7 @@ export function VeroPassApp() {
   }
 
   async function handleShareMultiCounterparty(): Promise<MultiCounterpartyBundle> {
-    const res = await fetch("/api/credentials/counterparties", {
+    const res = await apiFetch("/api/credentials/counterparties", {
       method: "POST",
       headers: {
         "content-type": "application/json",

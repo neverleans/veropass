@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  // Ensure contracts/EligibilityRegistry.sol is bundled into the Vercel serverless function for live inspection.
+  outputFileTracingIncludes: {
+    "/api/credentials/onchain": ["./contracts/EligibilityRegistry.sol"],
+  },
 };
 
 export default nextConfig;
