@@ -77,10 +77,10 @@ export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }:
                 ];
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0b1324] p-3">
+    <div className="relative overflow-hidden rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5">
       <svg
         viewBox="0 0 360 120"
-        className="h-24 w-full rounded-lg bg-slate-950/90"
+        className="h-24 w-full rounded-lg bg-[#09101f]"
         role="img"
         aria-label={
           isEn
@@ -155,9 +155,9 @@ export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }:
           </>
         )}
       </svg>
-      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--vp-text-muted)]">
         <span className="truncate font-mono">{fileName}</span>
-        <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-300">
+        <span className="shrink-0 rounded bg-[rgba(var(--vp-ink-rgb),0.05)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--vp-text-faint)]">
           {isEn ? "SYNTHETIC" : "FICTÍCIO"}
         </span>
       </div>

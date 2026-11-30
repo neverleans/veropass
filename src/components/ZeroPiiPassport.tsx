@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react";
 import {
-  CheckCircle2,
+  ArrowRight,
+  Check,
+  ChevronRight,
   Code2,
   ExternalLink,
   EyeOff,
-  KeyRound,
-  Lock,
-  ShieldCheck,
-  Sparkles,
+  Fingerprint,
 } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import { MultiCounterpartySimulator } from "./MultiCounterpartySimulator";
@@ -44,16 +43,16 @@ const CLAIM_OPTIONS: Array<{
   key: SelectableClaimKey;
   label: Record<Locale, string>;
 }> = [
-  { key: "kyc_approved", label: { pt: "KYC Aprovado por Analista Humano", en: "Human-Approved KYC" } },
-  { key: "over_18", label: { pt: "Maior de 18 Anos", en: "Age Over 18 Verified" } },
-  { key: "sanctions_clear", label: { pt: "Sem Restrições em Sanções", en: "Sanctions Clear" } },
+  { key: "kyc_approved", label: { pt: "KYC aprovado por analista humano", en: "Human-approved KYC" } },
+  { key: "over_18", label: { pt: "Maior de 18 anos", en: "Over 18 years old" } },
+  { key: "sanctions_clear", label: { pt: "Sem restrições em sanções", en: "Sanctions clear" } },
   {
     key: "tax_residency_declared",
-    label: { pt: "Residência Fiscal Declarada (W-8BEN)", en: "Tax Residency Declared (W-8BEN)" },
+    label: { pt: "Residência fiscal declarada (W-8BEN)", en: "Tax residency declared (W-8BEN)" },
   },
   {
     key: "source_of_funds_verified",
-    label: { pt: "Origem dos Recursos Conferida", en: "Source of Funds Verified" },
+    label: { pt: "Origem dos recursos conferida", en: "Source of funds verified" },
   },
 ];
 
@@ -66,12 +65,14 @@ export function ZeroPiiPassport({
   onShareMultiCounterparty,
   onNavigateTab,
 }: Props) {
+  const isPt = locale === "pt";
   const [selected, setSelected] = useState<SelectableClaimKey[]>([
     "kyc_approved",
     "over_18",
     "sanctions_clear",
   ]);
   const [verifying, setVerifying] = useState(false);
+  const [showTech, setShowTech] = useState(false);
   const [showContract, setShowContract] = useState(false);
   const [onChainStatus, setOnChainStatus] = useState<OnChainRegistryStatus | null>(null);
   const [proofResult, setProofResult] = useState<{
@@ -83,6 +84,7 @@ export function ZeroPiiPassport({
 
   useEffect(() => {
     setProofResult(null);
+    setShowContract(false);
   }, [activeCase.profileId, credential?.credentialId]);
 
   useEffect(() => {
@@ -98,6 +100,7 @@ export function ZeroPiiPassport({
     setSelected((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     );
+    setProofResult(null);
   }
 
   async function handleVerify() {
@@ -112,302 +115,291 @@ export function ZeroPiiPassport({
 
   if (!credential) {
     return (
-      <div className="animate-focus-in glass-card-brand rounded-2xl p-8 text-center">
-        <div className="flex justify-center">
-          <VeroPassMark size={54} container decorative className="opacity-85" />
-        </div>
-        <h2 className="mt-4 font-display text-xl font-semibold text-white">
-          {dict.passportTitle}
+      <section className="vp-card flex flex-col items-center gap-3 px-6 py-14 text-center">
+        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(var(--vp-ink-rgb),0.04)] text-[var(--vp-text-muted)]">
+          <Fingerprint className="h-5 w-5" />
+        </span>
+        <h2 className="text-base font-semibold text-[var(--vp-text)]">
+          {isPt ? "Passaporte ainda não emitido" : "Passport not issued yet"}
         </h2>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-slate-300">
-          {locale === "pt"
-            ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida após aprovação humana obrigatória no Painel do Analista (princípio PAUSE).`
-            : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued ONLY after mandatory human approval in the Analyst Console (PAUSE principle).`}
+        <p className="max-w-md text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
+          {isPt
+            ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida depois da aprovação de um analista humano (princípio PAUSE).`
+            : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued only after approval by a human analyst (PAUSE principle).`}
         </p>
         <button
           type="button"
           onClick={() => onNavigateTab("analyst")}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:brightness-110"
+          className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)]"
         >
-          <ShieldCheck className="h-4 w-4" />
-          <span>
-            {locale === "pt"
-              ? "Ir ao Painel do Analista para Aprovar"
-              : "Go to Analyst Console to Approve"}
-          </span>
+          <span>{isPt ? "Ir para análise do caso" : "Go to case review"}</span>
+          <ArrowRight className="h-3.5 w-3.5" />
         </button>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="animate-focus-in space-y-6">
-      <section className="glass-card rounded-2xl p-6">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>vc+sd-jwt · Ed25519 (EdDSA) · Zero-PII</span>
-            </span>
-            <h2 className="mt-2 font-display text-xl font-semibold text-white">
-              {dict.passportTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">{dict.passportSubtitle}</p>
-          </div>
-
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-2.5 font-mono text-[11px]">
-            <p className="text-slate-400">EligibilityRegistry.sol (Zero-PII Commitment)</p>
-            <p className="mt-0.5 font-semibold text-emerald-300">
-              {credential.onChainCommitmentHash.slice(0, 26)}…
-            </p>
-          </div>
-        </div>
-
-        {/* Official VeroPass Zero-PII Digital Investor Pass Card */}
+    <div className="flex flex-col gap-6">
+      {/* Official Signature VeroPass Zero-PII Digital Passport Card */}
+      <section
+        data-testid="veropass-digital-passport-card"
+        className="vp-passport-surface rounded-2xl p-5 sm:p-6"
+      >
         <div
-          data-testid="veropass-digital-passport-card"
-          className="vp-passport-surface mt-5 rounded-2xl p-5"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/70 to-cyan-400/60"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-8 -right-6 text-teal-300/[0.07]"
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/75 to-cyan-400/65"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-8 -right-6 text-teal-300/[0.07]"
-          >
-            <VeroPassMark size={168} variant="monochrome" decorative />
-          </div>
-
-          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <VeroPassMark size={38} container decorative />
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <VeroPassWordmark size="sm" />
-                  <span className="rounded-md border border-teal-400/35 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-teal-200">
-                    {locale === "pt" ? "Passaporte Digital" : "Digital Pass"}
-                  </span>
-                </div>
-                <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                  {locale === "pt"
-                    ? "Credencial Verificável · Divulgação Seletiva Zero-PII"
-                    : "Verifiable Credential · Zero-PII Selective Disclosure"}
-                </p>
-              </div>
-            </div>
-
-            <span className="inline-flex self-start items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200 sm:self-center">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-              <span>{locale === "pt" ? "ELEGÍVEL · ZERO-PII" : "ELIGIBLE · ZERO-PII"}</span>
-            </span>
-          </div>
-
-          <div className="relative z-10 mt-4 grid gap-2.5 border-t border-white/10 pt-3.5 font-mono text-[11px] sm:grid-cols-3">
-            <div>
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                {locale === "pt" ? "Titular Sintético" : "Synthetic Holder"}
-              </span>
-              <span className="mt-0.5 block truncate font-semibold text-white">
-                {activeCase.code} · {locale === "pt" ? "PII Oculto (_sd)" : "PII Hidden (_sd)"}
-              </span>
-            </div>
-            <div>
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                {locale === "pt" ? "Assinatura Criptográfica" : "Cryptographic Signature"}
-              </span>
-              <span className="mt-0.5 block truncate font-semibold text-cyan-200">
-                Ed25519 (EdDSA) · vc+sd-jwt
-              </span>
-            </div>
-            <div>
-              <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                {locale === "pt" ? "Compromisso On-Chain" : "On-Chain Commitment"}
-              </span>
-              <span className="mt-0.5 block truncate font-semibold text-emerald-300">
-                {credential.onChainCommitmentHash.slice(0, 20)}…
-              </span>
-            </div>
-          </div>
+          <VeroPassMark size={160} variant="monochrome" decorative />
         </div>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-12">
-          {/* Selective Disclosure Controls */}
-          <div className="space-y-4 lg:col-span-6">
+        <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <VeroPassMark size={38} container decorative />
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                {locale === "pt"
-                  ? "1. Escolha o que revelar ao fundo internacional"
-                  : "1. Choose attributes to disclose to the global fund"}
-              </h3>
-              <div className="mt-2.5 space-y-2">
-                {CLAIM_OPTIONS.map((opt) => (
-                  <label
-                    key={opt.key}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-2.5 text-xs text-slate-200 hover:border-emerald-400/35"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(opt.key)}
-                        onChange={() => toggleClaim(opt.key)}
-                        className="h-4 w-4 accent-emerald-500"
-                      />
-                      <span>{opt.label[locale]}</span>
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">{opt.key}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Always-Hidden PII Box */}
-            <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/[0.05] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-cyan-200">
-                <EyeOff className="h-4 w-4" />
-                <span>
-                  {locale === "pt"
-                    ? "Dados Pessoais Blindados (NUNCA enviados na prova nem on-chain)"
-                    : "Shielded Personal Data (NEVER exposed in proof or on-chain)"}
+              <div className="flex flex-wrap items-center gap-2">
+                <VeroPassWordmark size="sm" />
+                <span className="rounded-md border border-teal-400/35 bg-teal-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-teal-200">
+                  {dict.passportTitle}
                 </span>
               </div>
-              <div className="mt-2.5 flex flex-wrap gap-2 font-mono text-[11px]">
-                {(locale === "pt"
-                  ? ["CPF", "Nome Completo", "Endereço Residencial"]
-                  : ["Tax ID (CPF)", "Full Name", "Residential Address"]
-                ).map((pii) => (
-                  <span
-                    key={pii}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-slate-950/75 px-2.5 py-1 text-slate-300"
-                  >
-                    <Lock className="h-3 w-3 text-cyan-400" />
-                    <span>
-                      {pii}: {locale === "pt" ? "OCULTO (apenas digest _sd)" : "HIDDEN (_sd digest only)"}
-                    </span>
-                  </span>
-                ))}
-              </div>
+              <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                {isPt
+                  ? "Credencial Verificável · Divulgação Seletiva Zero-PII"
+                  : "Verifiable Credential · Zero-PII Selective Disclosure"}
+              </p>
             </div>
-
-            <button
-              type="button"
-              disabled={verifying || selected.length === 0}
-              onClick={() => void handleVerify()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-3 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:opacity-45"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{verifying ? "..." : dict.verifyBtn}</span>
-            </button>
           </div>
 
-          {/* Cryptographic Verifier Output */}
-          <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-5 lg:col-span-6">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              {locale === "pt"
-                ? "2. Verificador Independente (Chave Pública Ed25519)"
-                : "2. Independent Verifier (Ed25519 Public Key)"}
-            </h3>
+          <span className="inline-flex self-start items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200 sm:self-center">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+            <span>{isPt ? "ELEGÍVEL · ZERO-PII" : "ELIGIBLE · ZERO-PII"}</span>
+          </span>
+        </div>
 
-            {!proofResult ? (
-              <div className="mt-6 rounded-xl border border-dashed border-white/15 p-6 text-center text-xs text-slate-400">
-                {locale === "pt"
-                  ? "Clique em “Gerar & Verificar Prova SD-JWT” para assinar, divulgar seletivamente e validar criptograficamente sem vazar PII."
-                  : "Click “Generate & Verify SD-JWT Proof” to selectively disclose and cryptographically verify claims with zero PII."}
-              </div>
-            ) : (
-              <div className="mt-4 space-y-4 font-mono text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5">
-                  <span className="flex items-center gap-1.5 font-bold text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>
-                      {proofResult.verification.valid
-                        ? "ED25519 SIGNATURE & _SD DIGESTS VALID"
-                        : "INVALID PROOF"}
-                    </span>
-                  </span>
-                  <span className="rounded bg-slate-950/80 px-2 py-0.5 text-[10px] text-emerald-200">
-                    piiExposed: {String(proofResult.verification.piiExposed)} · hidden:{" "}
-                    {proofResult.verification.hiddenClaimsCount}
-                  </span>
-                </div>
-
-                <div>
-                  <p className="mb-1 text-[10px] uppercase text-slate-400">
-                    Disclosed Claims (Verified Payload)
-                  </p>
-                  <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#070b14] p-3 text-[11px] text-emerald-200">
-                    {JSON.stringify(proofResult.verification.disclosedClaims, null, 2)}
-                  </pre>
-                </div>
-
-                <div>
-                  <p className="mb-1 text-[10px] uppercase text-slate-400">
-                    Compact SD-JWT Presentation (JWT~Disclosures~)
-                  </p>
-                  <div className="max-h-24 overflow-y-auto break-all rounded-xl border border-white/10 bg-[#070b14] p-3 text-[10px] text-cyan-200/80">
-                    {proofResult.presentation}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-[11px] text-slate-300">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-white">
-                      {locale === "pt" ? "Registro On-Chain Zero-PII" : "Zero-PII On-Chain Record"} (
-                      <code className="text-cyan-300">contracts/EligibilityRegistry.sol</code> · MIT)
-                    </p>
-                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300">
-                      {onChainStatus?.mode === "live_testnet"
-                        ? "Base Sepolia LIVE"
-                        : "Base Sepolia · Chain 84532"}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-slate-400">
-                    wallet: {proofResult.syntheticWalletAddress}
-                  </p>
-                  <p className="truncate text-emerald-300">
-                    eligible: true · commitment: {proofResult.onChainCommitmentHash}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowContract((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 hover:text-cyan-200"
-                    >
-                      <Code2 className="h-3.5 w-3.5" />
-                      <span>
-                        {showContract
-                          ? locale === "pt"
-                            ? "Ocultar Solidity"
-                            : "Hide Solidity"
-                          : locale === "pt"
-                            ? "Inspecionar contrato Solidity (MIT)"
-                            : "Inspect Solidity contract (MIT)"}
-                      </span>
-                    </button>
-                    {onChainStatus?.explorerUrl && (
-                      <a
-                        href={onChainStatus.explorerUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:underline"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        <span>Basescan</span>
-                      </a>
-                    )}
-                  </div>
-                  {showContract && onChainStatus?.soliditySource && (
-                    <pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-white/10 bg-[#050911] p-2.5 text-[10px] leading-relaxed text-slate-300">
-                      {onChainStatus.soliditySource}
-                    </pre>
-                  )}
-                </div>
-              </div>
-            )}
+        <div className="relative z-10 mt-4 grid gap-3 border-t border-white/10 pt-3.5 font-mono text-[11px] sm:grid-cols-3">
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+              {isPt ? "Titular Sintético" : "Synthetic Holder"}
+            </span>
+            <span className="mt-0.5 block truncate font-semibold text-white">
+              {activeCase.code} · {isPt ? "PII Oculto (_sd)" : "PII Hidden (_sd)"}
+            </span>
+          </div>
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+              {isPt ? "Assinatura Criptográfica" : "Cryptographic Signature"}
+            </span>
+            <span className="mt-0.5 block truncate font-semibold text-cyan-200">
+              Ed25519 (EdDSA) · vc+sd-jwt
+            </span>
+          </div>
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+              {isPt ? "Compromisso On-Chain" : "On-Chain Commitment"}
+            </span>
+            <span className="mt-0.5 block truncate font-semibold text-emerald-300">
+              {credential.onChainCommitmentHash.slice(0, 22)}…
+            </span>
           </div>
         </div>
       </section>
 
+      {/* Clean 2-Column Selective Disclosure & Independent Verifier */}
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        {/* Left: Choose attributes to share */}
+        <section className="vp-card flex flex-col gap-4 p-6">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-[15px] font-semibold text-[var(--vp-text)]">
+              {isPt ? "O que compartilhar com o fundo" : "What to share with the fund"}
+            </h2>
+            <p className="text-xs leading-relaxed text-[var(--vp-text-muted)]">
+              {isPt
+                ? "Você prova elegibilidade sem expor CPF, nome ou endereço."
+                : "Prove eligibility without exposing tax ID, name, or address."}
+            </p>
+          </div>
+
+          <div className="flex flex-col divide-y divide-[var(--vp-border)] border-t border-[var(--vp-border)]">
+            {CLAIM_OPTIONS.map((opt) => (
+              <label
+                key={opt.key}
+                className="flex cursor-pointer items-center gap-3 py-3 text-[13px] text-[var(--vp-text)]"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected.includes(opt.key)}
+                  onChange={() => toggleClaim(opt.key)}
+                  className="h-4 w-4 shrink-0 accent-[var(--vp-accent)]"
+                />
+                <span className="flex-1">{opt.label[locale]}</span>
+                <span className="font-mono text-[11px] text-[var(--vp-text-disabled)]">
+                  {opt.key}
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-[var(--vp-text-faint)]">
+              {isPt ? "Sempre ocultos" : "Always hidden"}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(isPt
+                ? ["CPF", "Nome completo", "Endereço"]
+                : ["Tax ID (CPF)", "Full name", "Address"]
+              ).map((pii) => (
+                <span
+                  key={pii}
+                  className="inline-flex h-[26px] items-center gap-1.5 rounded-md bg-[rgba(var(--vp-ink-rgb),0.05)] px-2.5 text-xs text-[var(--vp-text-secondary)]"
+                >
+                  <EyeOff className="h-3 w-3 text-[var(--vp-text-faint)]" />
+                  <span>{pii}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={verifying || selected.length === 0}
+            onClick={() => void handleVerify()}
+            className="h-10 w-full rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {verifying ? "…" : dict.verifyBtn}
+          </button>
+        </section>
+
+        {/* Right: Independent Ed25519 Verifier */}
+        <section className="vp-card flex flex-col gap-4 p-6">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-[15px] font-semibold text-[var(--vp-text)]">
+              {isPt ? "Verificação independente" : "Independent verification"}
+            </h2>
+            <p className="text-xs text-[var(--vp-text-muted)]">
+              {isPt
+                ? "Assinatura Ed25519 conferida com a chave pública do emissor."
+                : "Ed25519 signature checked against the issuer public key."}
+            </p>
+          </div>
+
+          {!proofResult ? (
+            <div className="rounded-xl border border-dashed border-[var(--vp-border-strong)] px-4 py-10 text-center text-[13px] leading-relaxed text-[var(--vp-text-faint)]">
+              {isPt
+                ? "Escolha os atributos e gere a prova para ver o resultado aqui."
+                : "Pick the attributes and generate the proof to inspect verification here."}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-[var(--vp-accent-soft)] px-3.5 py-2.5 text-xs">
+                <span className="flex items-center gap-2 font-mono font-semibold text-[var(--vp-accent-text)]">
+                  <Check className="h-4 w-4 shrink-0" />
+                  <span>
+                    {proofResult.verification.valid
+                      ? "ED25519 SIGNATURE & _SD DIGESTS VALID"
+                      : "INVALID PROOF"}
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-[var(--vp-text-muted)]">
+                  piiExposed: {String(proofResult.verification.piiExposed)} ·{" "}
+                  {isPt ? "ocultos:" : "hidden:"} {proofResult.verification.hiddenClaimsCount}
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[var(--vp-text-faint)]">
+                  {isPt ? "Atributos revelados" : "Disclosed attributes"}
+                </span>
+                <pre className="m-0 overflow-x-auto rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-3 font-mono text-xs leading-relaxed text-[var(--vp-accent-text)]">
+                  {JSON.stringify(proofResult.verification.disclosedClaims, null, 2)}
+                </pre>
+              </div>
+
+              {/* Technical details & Solidity Inspector */}
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowTech((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 text-[13px] text-[var(--vp-text-muted)] transition hover:text-[var(--vp-text)]"
+                >
+                  <ChevronRight
+                    className={`h-3.5 w-3.5 transition-transform ${showTech ? "rotate-90" : ""}`}
+                  />
+                  <span>
+                    {isPt
+                      ? "Detalhes técnicos (SD-JWT e registro on-chain)"
+                      : "Technical details (SD-JWT & on-chain record)"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowContract((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
+                >
+                  <Code2 className="h-3.5 w-3.5" />
+                  <span>
+                    {showContract
+                      ? isPt
+                        ? "Ocultar Solidity"
+                        : "Hide Solidity"
+                      : isPt
+                        ? "Inspecionar contrato Solidity (MIT)"
+                        : "Inspect Solidity contract (MIT)"}
+                  </span>
+                </button>
+
+                {onChainStatus?.explorerUrl && (
+                  <a
+                    href={onChainStatus.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Basescan</span>
+                  </a>
+                )}
+              </div>
+
+              {showTech && (
+                <div className="flex flex-col gap-2.5 font-mono text-xs text-[var(--vp-text-muted)]">
+                  <div className="max-h-24 overflow-y-auto break-all rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5 text-[11px] text-[var(--vp-text-secondary)]">
+                    {proofResult.presentation}
+                  </div>
+                  <div className="flex flex-col gap-1 text-[11px]">
+                    <span>
+                      {isPt ? "Rede" : "Network"} ·{" "}
+                      {onChainStatus?.mode === "live_testnet"
+                        ? "Base Sepolia LIVE"
+                        : "Base Sepolia (84532)"}{" "}
+                      · EligibilityRegistry.sol (MIT)
+                    </span>
+                    <span className="truncate">
+                      {isPt ? "Carteira" : "Wallet"} · {proofResult.syntheticWalletAddress}
+                    </span>
+                    <span className="truncate">
+                      {isPt ? "Compromisso" : "Commitment"} · {proofResult.onChainCommitmentHash}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {showContract && onChainStatus?.soliditySource && (
+                <pre className="m-0 max-h-52 overflow-auto rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-3 font-mono text-[11px] leading-relaxed text-[var(--vp-text-secondary)]">
+                  {onChainStatus.soliditySource}
+                </pre>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Reusable Digital Wealth 3-Counterparty Simulator (PR #5) */}
       <MultiCounterpartySimulator
         locale={locale}
         profileId={activeCase.profileId}

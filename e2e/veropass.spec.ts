@@ -298,12 +298,18 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
       page.getByRole("status").filter({ hasText: "Foto enviada pelo celular e validada" }),
     ).toBeVisible();
 
-    // Analyst Console sees the investor's divergence explanation in both Evidences and SHA-256 Audit Log
+    // Analyst Console sees the investor's divergence explanation in Evidences and in the Auditoria tab
     await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
     await expect(
       page.getByText(/Tenho duas residências — Tenho residência fiscal no RJ/),
     ).toBeVisible();
+    await page.getByRole("tab", { name: /Auditoria/ }).click();
     await expect(page.getByText("INVESTOR_EXPLANATION_SUBMITTED")).toBeVisible();
+
+    // Also verify Execução do agente tab displays all 4 sub-agents
+    await page.getByRole("tab", { name: /Execução do agente/ }).click();
+    await expect(page.getByText("DocumentCrossCheckAgent").nth(1)).toBeVisible();
+    await expect(page.getByText("AdverseMediaAgent").nth(1)).toBeVisible();
 
     await selectDemoProfile(page, "TESTE-001");
     await page.getByRole("button", { name: /Solicitar Reenvio de Documento/ }).click();
