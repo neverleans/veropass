@@ -361,30 +361,32 @@ export function AppNavigation({
 
       {/* Mobile Sticky Header & Scrollable Nav Strip */}
       <div className="sticky top-0 z-20 border-b border-[var(--vp-border)] bg-[var(--vp-bg)] lg:hidden">
-        <div className="flex items-center gap-2 px-4 py-3">
+        <div className="flex items-center gap-1.5 px-3 py-2.5">
           <div
             data-testid="veropass-brand-mobile"
-            className="flex min-w-0 flex-1 items-center gap-2"
+            className="flex shrink-0 items-center gap-1.5"
           >
-            <VeroPassMark size={28} container decorative />
-            <VeroPassWordmark as="span" size="sm" className="text-[15px]" />
+            <VeroPassMark size={24} container decorative />
+            <VeroPassWordmark as="span" size="sm" className="text-[14px]" />
           </div>
 
-          <div ref={mobileMenuRef} className="relative">
+          <div className="flex-1" />
+
+          <div ref={mobileMenuRef} className="relative shrink-0">
             <button
               type="button"
               data-testid="profile-switcher-mobile"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-haspopup="listbox"
               aria-expanded={mobileMenuOpen}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2.5 font-mono text-xs text-[var(--vp-text)]"
+              className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2 font-mono text-[11px] text-[var(--vp-text)]"
             >
               <span>{activeProfileCode}</span>
-              <ChevronsUpDown className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
+              <ChevronsUpDown className="h-3 w-3 text-[var(--vp-text-faint)]" />
             </button>
 
             {mobileMenuOpen && (
-              <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-[min(300px,calc(100vw-32px))]">
+              <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-[min(300px,calc(100vw-24px))]">
                 {renderProfileOptions(() => setMobileMenuOpen(false))}
               </div>
             )}
@@ -393,13 +395,13 @@ export function AppNavigation({
           <div
             role="group"
             aria-label={dict.nav.languageAria}
-            className="flex rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)] p-0.5"
+            className="flex shrink-0 rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)] p-0.5"
           >
             <button
               type="button"
               aria-pressed={locale === "pt"}
               onClick={() => onChangeLocale("pt")}
-              className={`h-7 rounded-md px-2 text-xs font-medium ${
+              className={`h-7 rounded-md px-1.5 text-[11px] font-medium ${
                 locale === "pt"
                   ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
                   : "text-[var(--vp-text-muted)]"
@@ -411,7 +413,7 @@ export function AppNavigation({
               type="button"
               aria-pressed={locale === "en"}
               onClick={() => onChangeLocale("en")}
-              className={`h-7 rounded-md px-2 text-xs font-medium ${
+              className={`h-7 rounded-md px-1.5 text-[11px] font-medium ${
                 locale === "en"
                   ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
                   : "text-[var(--vp-text-muted)]"
@@ -429,7 +431,7 @@ export function AppNavigation({
             title={themeLabel}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] text-[var(--vp-text-muted)]"
           >
-            {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </button>
 
           <button
@@ -446,7 +448,7 @@ export function AppNavigation({
 
         <nav
           aria-label="VeroPass mobile navigation"
-          className="flex gap-1 overflow-x-auto px-3 pb-2.5"
+          className="vp-no-scrollbar flex gap-1 overflow-x-auto px-3 pb-2"
         >
           {flatItems.map(({ key, label, icon: Icon, alertDot }) => {
             const active = activePage === key;

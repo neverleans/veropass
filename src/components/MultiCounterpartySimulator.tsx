@@ -101,12 +101,12 @@ export function MultiCounterpartySimulator({
                 className="flex flex-col justify-between rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--vp-info)]">
-                      <Building2 className="h-3.5 w-3.5" />
-                      <span>{counterparty.jurisdiction[locale]}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[var(--vp-info)]">
+                      <Building2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{counterparty.jurisdiction[locale]}</span>
                     </span>
-                    <span className="rounded bg-[var(--vp-accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--vp-accent-text)]">
+                    <span className="shrink-0 whitespace-nowrap rounded bg-[var(--vp-accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--vp-accent-text)]">
                       {verification.valid ? "ED25519 · ZERO-PII" : "INVALID"}
                     </span>
                   </div>

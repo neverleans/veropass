@@ -197,6 +197,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Hide scrollbars cleanly on touch-scrollable mobile tab strips */
+.vp-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.vp-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Prevent uneven color-transition lag during instant Dark <-> Light switch */
+:root[data-theme-switching="true"] *,
+:root[data-theme-switching="true"] *::before,
+:root[data-theme-switching="true"] *::after {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-focus-in {
     animation: none;
