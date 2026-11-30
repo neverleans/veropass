@@ -1,25 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function selectDemoProfile(page: Page, code: "TESTE-001" | "TESTE-002" | "TESTE-003") {
+  await page.getByTestId("profile-switcher-trigger").click();
+  await page.getByRole("option", { name: new RegExp(code) }).click();
+}
 
 test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
   test("1. TESTE-002 cropped bill recovery (v1 -> v2) persists across reload + Anti-IDOR 403 + Forged Token 401", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "VeroPass" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Cadastro do investidor" })).toBeVisible();
 
     const rejectionBanner = page
       .getByRole("alert")
       .filter({ hasText: "Não conseguimos ler o endereço" });
-    await page.getByRole("button", { name: /TESTE-002/ }).click();
+    await selectDemoProfile(page, "TESTE-002");
     await expect(rejectionBanner).toBeVisible();
 
     await page.getByRole("button", { name: /Reenviar Comprovante Completo \(v2\)/ }).click();
-    await expect(page.getByRole("status")).toContainText("Comprovante v2 aceito");
+    await expect(page.getByRole("status").filter({ hasText: "Comprovante v2 aceito" })).toBeVisible();
 
     await page.reload();
     await expect(rejectionBanner).toHaveCount(0);
 
-    await page.getByRole("button", { name: /2\. Cofre & Busca NL/ }).click();
+    await page.getByRole("button", { name: "Cofre de documentos", exact: true }).click();
     await expect(page.getByText("v1 · Rejeitado")).toBeVisible();
     await expect(page.getByText("v2 · OCR Verificado")).toBeVisible();
 
@@ -35,7 +40,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await expect(page.getByText(/"code": "TAMPERED_TOKEN"/)).toBeVisible();
 
     // Switching profile clears previous vault search ghost result
-    await page.getByRole("button", { name: /TESTE-001/ }).click();
+    await selectDemoProfile(page, "TESTE-001");
     await expect(page.getByText("Resposta fundamentada no Cofre")).toHaveCount(0);
   });
 
@@ -43,8 +48,8 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: /TESTE-003/ }).click();
-    await page.getByRole("button", { name: /3\. Agente IA & Analista/ }).click();
+    await selectDemoProfile(page, "TESTE-003");
+    await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
 
     await expect(page.getByText(/Risco Sugerido: ALTO/)).toBeVisible();
     await expect(page.getByText(/O que NÃO foi possível verificar/)).toBeVisible();
@@ -58,7 +63,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
     await expect(page.getByText(/CADEIA VÁLIDA/)).toBeVisible();
 
-    await page.getByRole("button", { name: /4\. Passaporte Zero-PII/ }).click();
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
     await page.getByRole("button", { name: /Gerar & Verificar Prova SD-JWT/ }).click();
     await expect(page.getByText(/ED25519 SIGNATURE & _SD DIGESTS VALID/)).toBeVisible();
     await expect(page.getByText(/piiExposed: false/)).toBeVisible();
@@ -72,7 +77,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await expect(page.getByTestId("multi-counterparty-results")).toContainText("Apex Global Custodian");
 
     await page.getByRole("button", { name: "EN", exact: true }).click();
-    await expect(page.getByText("International Onboarding in 5 Minutes")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Eligibility passport" })).toBeVisible();
     await expect(page.getByText("Zero-PII Passport (SD-JWT Verifiable Credential)")).toBeVisible();
   });
 
@@ -81,7 +86,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "VeroPass" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Cadastro do investidor" })).toBeVisible();
 
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
@@ -99,14 +104,17 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     request,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "VeroPass" })).toBeVisible();
+    await expect(page.getByTestId("veropass-brand-desktop")).toBeVisible();
 
-    const headerMark = page.locator('header svg[viewBox="0 0 64 64"]').first();
-    await expect(headerMark).toBeVisible();
-    const markBox = await headerMark.boundingBox();
+    const brandMark = page
+      .getByTestId("veropass-brand-desktop")
+      .locator('svg[viewBox="0 0 64 64"]')
+      .first();
+    await expect(brandMark).toBeVisible();
+    const markBox = await brandMark.boundingBox();
     expect(markBox).not.toBeNull();
-    expect(markBox!.width).toBeGreaterThanOrEqual(24);
-    expect(markBox!.height).toBeGreaterThanOrEqual(24);
+    expect(markBox!.width).toBeGreaterThanOrEqual(20);
+    expect(markBox!.height).toBeGreaterThanOrEqual(20);
 
     const duplicateIds = await page.evaluate(() => {
       const defsIds = Array.from(document.querySelectorAll("svg defs [id]")).map((el) => el.id);
@@ -156,9 +164,9 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
       expect((await res.body()).byteLength).toBeGreaterThan(100);
     }
 
-    await page.getByRole("button", { name: /3\. Agente IA & Analista/ }).click();
+    await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
     await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
-    await page.getByRole("button", { name: /4\. Passaporte Zero-PII/ }).click();
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
 
     const passCard = page.getByTestId("veropass-digital-passport-card");
     await expect(passCard).toBeVisible();
@@ -172,11 +180,12 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     expect(mobileOverflow).toBeLessThanOrEqual(2);
   });
 
-  test("5. Zero Portuguese leakage in EN mode across Steps 3/4, Vault SVGs, and Analyst Console", async ({
+  test("5. Zero Portuguese leakage in EN mode across Onboarding, Status, Case Queue, Vault, and Analyst", async ({
     page,
   }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Investor onboarding" })).toBeVisible();
     await expect(page.getByText("International Onboarding in 5 Minutes")).toBeVisible();
 
     await page.getByRole("button", { name: /4.*Source of Funds/ }).click();
@@ -186,7 +195,71 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await page.getByRole("button", { name: /3.*Docs & OCR/ }).click();
     await expect(page.getByText("GOVERNMENT PHOTO ID").first()).toBeVisible();
 
-    await page.getByRole("button", { name: /3\. AI Agent & Analyst/ }).click();
+    // Status page in EN
+    await page.getByRole("button", { name: "Status", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Application status" })).toBeVisible();
+    await expect(page.getByTestId("status-view")).toContainText("Your application is with an analyst");
+    await expect(page.getByTestId("status-view")).not.toContainText("Seu cadastro");
+
+    // Case queue in EN
+    await page.getByRole("button", { name: /Case queue/ }).click();
+    await expect(page.getByRole("heading", { name: "Case queue" })).toBeVisible();
+    await expect(page.getByTestId("case-queue-view")).toContainText("High deposit");
+    await expect(page.getByTestId("case-queue-view")).not.toContainText("Aporte alto");
+
+    // Analyst page in EN
+    await page.getByRole("button", { name: "Case review", exact: true }).click();
     await expect(page.locator("#vp-just")).toHaveValue(/Vault evidence and synthetic public sources/);
+  });
+
+  test("6. Minimalist Shell: Case Queue filters & drill-down, Status timeline, Light/Dark theme persistence & Reset confirm dialog", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // Case queue: sorted High -> Medium -> Low and filterable
+    await page.getByRole("button", { name: /Fila de casos/ }).click();
+    await expect(page.getByTestId("case-queue-view")).toBeVisible();
+
+    const rows = page.locator('[data-testid^="queue-row-"]');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toHaveAttribute("data-testid", "queue-row-TESTE-003");
+
+    // Filter by PEP -> only TESTE-003
+    await page.getByRole("tab", { name: /PEP/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByTestId("queue-row-TESTE-003")).toBeVisible();
+
+    // Filter by Pendência -> TESTE-002, open case -> navigates to Análise do caso with breadcrumb
+    await page.getByRole("tab", { name: /Pendência/ }).click();
+    await expect(page.getByTestId("queue-row-TESTE-002")).toBeVisible();
+    await page.getByTestId("queue-row-TESTE-002").click();
+    await expect(page.getByRole("heading", { name: "Análise do caso" })).toBeVisible();
+
+    // Status page for TESTE-002 shows actionable request and jumps back to Onboarding
+    await page.getByRole("button", { name: "Acompanhamento", exact: true }).click();
+    await expect(page.getByTestId("status-view")).toContainText("Precisamos de algo seu");
+    await page.getByRole("button", { name: "Reenviar agora", exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "Cadastro do investidor" })).toBeVisible();
+
+    // Dark -> Light theme toggle persists across reload
+    await page.getByTestId("theme-toggle-desktop").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    // Toggle back to Dark
+    await page.getByTestId("theme-toggle-desktop").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    // Reset button opens accessible alertdialog and cancels or confirms cleanly
+    await page.getByTestId("reset-demo-desktop").click();
+    const confirmDialog = page.getByRole("alertdialog");
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole("button", { name: "Apagar dados" }).click();
+    await expect(confirmDialog).toHaveCount(0);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Sessão demo limpa e restaurada!" }),
+    ).toBeVisible();
   });
 });

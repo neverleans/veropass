@@ -30,16 +30,44 @@ export async function GET(request: Request) {
     }
   }
 
-  const allProfilesSummary = Object.values(session.cases).map((c) => ({
-    profileId: c.profileId,
-    code: c.code,
-    fullName: c.form.fullName,
-    status: c.status,
-    scenarioBadge: c.scenarioBadge,
-    scenarioDescription: c.scenarioDescription,
-    suggestedRisk: session.opinions[c.profileId]?.suggestedRisk ?? "low",
-    hasCredential: Boolean(session.credentials[c.profileId]),
-  }));
+  const allProfilesSummary = Object.values(session.cases).map((c) => {
+    const opinion = session.opinions[c.profileId];
+    const latestDocs = c.documents.map((doc) => doc.versions[doc.versions.length - 1]).filter(Boolean);
+    const pendingDocFlag =
+      c.status === "action_required" || latestDocs.some((v) => v.status === "rejected");
+    const mismatchFlag = latestDocs.some(
+      (v) =>
+        v.status === "ocr_verified" && v.extractedFields.some((field) => !field.matchesForm),
+    );
+    const pepFlag =
+      c.form.pepSelfDeclared ||
+      (opinion?.evidences.some(
+        (ev) =>
+          ev.severity !== "info" &&
+          (ev.sourceId.startsWith("pep-") || /\bpep\b/i.test(ev.sourceName)),
+      ) ??
+        false) ||
+      (opinion?.trace.some((step) => step.agentName === "SanctionsPepAgent" && step.outcome !== "clear") ??
+        false);
+
+    return {
+      profileId: c.profileId,
+      code: c.code,
+      fullName: c.form.fullName,
+      status: c.status,
+      scenarioBadge: c.scenarioBadge,
+      scenarioDescription: c.scenarioDescription,
+      suggestedRisk: opinion?.suggestedRisk ?? "low",
+      hasCredential: Boolean(session.credentials[c.profileId]),
+      activeUserSeconds: c.metrics.activeUserSeconds,
+      simulatedReviewWaitSeconds: c.metrics.simulatedReviewWaitSeconds,
+      estimatedInitialDepositUsd: c.form.estimatedInitialDepositUsd,
+      pepFlag,
+      mismatchFlag,
+      pendingDocFlag,
+      unreadAlertsCount: pendingDocFlag ? 1 : 0,
+    };
+  });
 
   return NextResponse.json({
     sessionId: session.sessionId,

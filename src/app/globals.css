@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Clash Display", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Satoshi", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Clash Display", "Satoshi", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Official VeroPass Brand Identity Palette */
@@ -12,24 +12,85 @@
   --color-emerald-glow: #10b981;
   --color-cyan-glow: #06b6d4;
 
-  --color-vp-obsidian: #080e1a;
-  --color-vp-surface: #0d1628;
-  --color-vp-card: #101b30;
+  --color-vp-obsidian: #0b0e14;
+  --color-vp-surface: #11151d;
+  --color-vp-card: #151a23;
   --color-vp-emerald: #10b981;
   --color-vp-teal: #14b8a6;
   --color-vp-cyan: #06b6d4;
-  --color-vp-ice: #e2e8f0;
+  --color-vp-ice: #e9edf3;
+}
+
+/* Semantic Dark (default) & Light design tokens */
+:root {
+  --vp-bg: #0b0e14;
+  --vp-surface: #11151d;
+  --vp-surface-raised: #151a23;
+  --vp-surface-subtle: #1a2029;
+  --vp-text: #e9edf3;
+  --vp-text-secondary: #c4cbd5;
+  --vp-text-muted: #9aa4b2;
+  --vp-text-faint: #7d8694;
+  --vp-text-disabled: #5f6875;
+  --vp-ink-rgb: 255, 255, 255;
+  --vp-border: rgba(255, 255, 255, 0.07);
+  --vp-border-strong: rgba(255, 255, 255, 0.14);
+  --vp-accent: #10b981;
+  --vp-accent-hover: #34d399;
+  --vp-accent-fg: #04150e;
+  --vp-accent-text: #6ee7b7;
+  --vp-accent-soft: rgba(16, 185, 129, 0.12);
+  --vp-warn: #f5b544;
+  --vp-warn-text: #f3e6cc;
+  --vp-warn-soft: rgba(245, 181, 68, 0.1);
+  --vp-danger: #f87171;
+  --vp-danger-text: #fecaca;
+  --vp-danger-soft: rgba(248, 113, 113, 0.1);
+  --vp-info: #7aa2f7;
+  --vp-info-soft: rgba(122, 162, 247, 0.12);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"],
+[data-theme="light"] {
+  --vp-bg: #f5f6f8;
+  --vp-surface: #ffffff;
+  --vp-surface-raised: #eef1f5;
+  --vp-surface-subtle: #e6eaf0;
+  --vp-text: #0f1720;
+  --vp-text-secondary: #2b3440;
+  --vp-text-muted: #4f5a68;
+  --vp-text-faint: #5d6876;
+  --vp-text-disabled: #8a94a2;
+  --vp-ink-rgb: 15, 23, 32;
+  --vp-border: rgba(15, 23, 32, 0.09);
+  --vp-border-strong: rgba(15, 23, 32, 0.18);
+  --vp-accent: #047857;
+  --vp-accent-hover: #059669;
+  --vp-accent-fg: #ffffff;
+  --vp-accent-text: #047857;
+  --vp-accent-soft: rgba(4, 120, 87, 0.1);
+  --vp-warn: #b45309;
+  --vp-warn-text: #78350f;
+  --vp-warn-soft: rgba(180, 83, 9, 0.09);
+  --vp-danger: #dc2626;
+  --vp-danger-text: #991b1b;
+  --vp-danger-soft: rgba(220, 38, 38, 0.09);
+  --vp-info: #2f5bd3;
+  --vp-info-soft: rgba(47, 91, 211, 0.1);
+  color-scheme: light;
 }
 
 @layer base {
   html {
-    color-scheme: dark;
     scroll-behavior: smooth;
+    background-color: var(--vp-bg);
+    color: var(--vp-text);
   }
 
   body {
-    background-color: #080e1a;
-    color: #f1f5f9;
+    background-color: var(--vp-bg);
+    color: var(--vp-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -37,71 +98,73 @@
   }
 
   :focus-visible {
-    outline: 2px solid #10b981;
+    outline: 2px solid var(--vp-accent);
     outline-offset: 2px;
     border-radius: 0.375rem;
   }
 }
 
-/* Agency-craft motion curves & subtle utility animations (GPU-only) */
-@keyframes focusBlurIn {
-  0% {
-    opacity: 0;
-    filter: blur(10px);
-    transform: translateY(14px);
-  }
-  100% {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
-  }
+/* Wordmark gradient adapts cleanly between dark and light canvases */
+.vp-wordmark-accent {
+  background-image: linear-gradient(90deg, #6ee7b7 0%, #99f6e4 50%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-@keyframes subtlePulse {
-  0%, 100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.04);
-  }
+:root[data-theme="light"] .vp-wordmark-accent {
+  background-image: linear-gradient(90deg, #047857 0%, #0f766e 50%, #0e7490 100%);
 }
 
-.animate-focus-in {
-  animation: focusBlurIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+.vp-passport-surface .vp-wordmark-accent,
+[data-preserve-dark="true"] .vp-wordmark-accent {
+  background-image: linear-gradient(90deg, #6ee7b7 0%, #99f6e4 50%, #67e8f9 100%);
 }
 
-.animate-orb {
-  animation: subtlePulse 9s ease-in-out infinite;
+/* Minimalist panel surfaces */
+.vp-card {
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
+  border-radius: 0.75rem;
 }
 
+.vp-card-raised {
+  background-color: var(--vp-surface-raised);
+  border: 1px solid var(--vp-border-strong);
+  border-radius: 0.875rem;
+}
+
+/* Legacy glass surfaces mapped cleanly to minimalist semantic tokens */
 .glass-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.018) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 20px 50px -24px rgba(0, 0, 0, 0.78);
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .glass-card-brand {
   position: relative;
-  background: linear-gradient(135deg, rgba(16, 27, 48, 0.86) 0%, rgba(8, 14, 26, 0.92) 55%, rgba(7, 22, 34, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 22px 54px -26px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background-color: var(--vp-surface);
+  border: 1px solid var(--vp-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .glass-card-hover {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease, background-color 0.25s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .glass-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(16, 185, 129, 0.32);
+  transform: translateY(-1px);
+  border-color: rgba(16, 185, 129, 0.35);
 }
 
-/* Signature Zero-PII Digital Passport Card Surface */
+/* Signature Zero-PII Digital Passport Card Surface (intentionally dark obsidian glass) */
 .vp-passport-surface {
+  --vp-text: #e9edf3;
+  --vp-text-secondary: #c4cbd5;
+  --vp-text-muted: #9aa4b2;
   position: relative;
   overflow: hidden;
   background:
@@ -110,8 +173,121 @@
     linear-gradient(135deg, #0d1a2f 0%, #08101e 52%, #071923 100%);
   border: 1px solid rgba(45, 212, 191, 0.32);
   box-shadow:
-    0 24px 56px -24px rgba(0, 0, 0, 0.88),
+    0 24px 56px -24px rgba(0, 0, 0, 0.55),
     0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+}
+
+/* Light-mode legibility bridge for inner domain workspaces (until PR #7/#8 adopt semantic tokens directly) */
+:root[data-theme="light"] .vp-workspace-legacy .text-white {
+  color: #0f1720;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-slate-100,
+:root[data-theme="light"] .vp-workspace-legacy .text-slate-200 {
+  color: #1e293b;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-slate-300 {
+  color: #334155;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-slate-400,
+:root[data-theme="light"] .vp-workspace-legacy .text-slate-500 {
+  color: #4f5a68;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-emerald-200,
+:root[data-theme="light"] .vp-workspace-legacy .text-emerald-300 {
+  color: #047857;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-cyan-200,
+:root[data-theme="light"] .vp-workspace-legacy .text-cyan-300 {
+  color: #0e7490;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-teal-200 {
+  color: #0f766e;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-amber-200,
+:root[data-theme="light"] .vp-workspace-legacy .text-amber-300 {
+  color: #92400e;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .text-rose-200,
+:root[data-theme="light"] .vp-workspace-legacy .text-rose-300 {
+  color: #b91c1c;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy [class*="bg-slate-950"],
+:root[data-theme="light"] .vp-workspace-legacy [class*="bg-slate-900"] {
+  background-color: #f5f6f8;
+}
+
+:root[data-theme="light"] .vp-workspace-legacy [class*="bg-white/"] {
+  background-color: rgba(15, 23, 32, 0.03);
+}
+
+:root[data-theme="light"] .vp-workspace-legacy [class*="border-white/"] {
+  border-color: rgba(15, 23, 32, 0.11);
+}
+
+:root[data-theme="light"] .vp-workspace-legacy .bg-emerald-500,
+:root[data-theme="light"] .vp-workspace-legacy .from-emerald-500 {
+  color: #ffffff;
+}
+
+/* Preserve crisp dark surface inside signature obsidian passport card */
+:root[data-theme="light"] .vp-passport-surface .text-white {
+  color: #ffffff;
+}
+
+:root[data-theme="light"] .vp-passport-surface .text-slate-200,
+:root[data-theme="light"] .vp-passport-surface .text-slate-300 {
+  color: #cbd5e1;
+}
+
+:root[data-theme="light"] .vp-passport-surface .text-slate-400 {
+  color: #94a3b8;
+}
+
+:root[data-theme="light"] .vp-passport-surface .text-emerald-200,
+:root[data-theme="light"] .vp-passport-surface .text-emerald-300 {
+  color: #6ee7b7;
+}
+
+:root[data-theme="light"] .vp-passport-surface .text-cyan-200,
+:root[data-theme="light"] .vp-passport-surface .text-cyan-300 {
+  color: #67e8f9;
+}
+
+:root[data-theme="light"] .vp-passport-surface .text-teal-200 {
+  color: #99f6e4;
+}
+
+:root[data-theme="light"] .vp-passport-surface [class*="bg-slate-950"] {
+  background-color: rgba(2, 6, 23, 0.65);
+}
+
+:root[data-theme="light"] .vp-passport-surface [class*="border-white/"] {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Motion curves (GPU-only) */
+@keyframes focusBlurIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-focus-in {
+  animation: focusBlurIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .tabular-nums {
@@ -119,8 +295,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-focus-in,
-  .animate-orb {
+  .animate-focus-in {
     animation: none;
   }
 }
