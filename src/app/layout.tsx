@@ -4,8 +4,11 @@ import "./globals.css";
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 export const viewport: Viewport = {
-  themeColor: "#080e1a",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b0e14" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f6f8" },
+  ],
+  colorScheme: "dark light",
 };
 
 export const metadata: Metadata = {
@@ -55,39 +58,28 @@ export const metadata: Metadata = {
   },
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('vp-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link
           href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&f[]=satoshi@400,500,700&display=swap"
           rel="stylesheet"
         />
+        <link
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
       </head>
-      <body className="min-h-screen bg-[#080e1a] text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
-        {/* Architectural grid hairlines & dot-matrix echoing the VeroPass cover identity */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 opacity-[0.04] bg-[linear-gradient(to_right,#94a3b8_1px,transparent_1px),linear-gradient(to_bottom,#94a3b8_1px,transparent_1px)] [background-size:120px_120px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 opacity-[0.04] bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px]"
-        />
-        {/* Signature left emerald & right cyan aurora ambient orbs */}
-        <div
-          aria-hidden="true"
-          className="animate-orb pointer-events-none fixed -left-24 -top-24 z-0 h-[460px] w-[460px] rounded-full bg-emerald-500/15 blur-[130px]"
-        />
-        <div
-          aria-hidden="true"
-          className="animate-orb pointer-events-none fixed -right-24 top-1/4 z-0 h-[440px] w-[440px] rounded-full bg-cyan-500/15 blur-[140px]"
-        />
-        <div className="relative z-10">{children}</div>
+      <body className="min-h-screen bg-[var(--vp-bg)] text-[var(--vp-text)] selection:bg-emerald-500/25 selection:text-[var(--vp-text)]">
+        {children}
       </body>
     </html>
   );

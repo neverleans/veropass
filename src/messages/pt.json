@@ -9,6 +9,32 @@
     "analyst": "3. Agente IA & Analista",
     "passport": "4. Passaporte Zero-PII"
   },
+  "nav": {
+    "investorGroup": "Investidor",
+    "complianceGroup": "Compliance",
+    "onboarding": "Cadastro",
+    "status": "Acompanhamento",
+    "passport": "Passaporte",
+    "queue": "Fila de casos",
+    "analyst": "Análise do caso",
+    "vault": "Cofre de documentos",
+    "skipToContent": "Pular para o conteúdo",
+    "demoProfile": "Perfil de demonstração",
+    "languageAria": "Idioma",
+    "lightTheme": "Tema claro",
+    "darkTheme": "Tema escuro",
+    "resetAria": "Apagar dados da demonstração",
+    "syntheticNote": "Dados 100% fictícios. Não envie documentos reais.",
+    "backToQueue": "Fila de casos"
+  },
+  "pageTitles": {
+    "onboarding": "Cadastro do investidor",
+    "status": "Acompanhamento",
+    "passport": "Passaporte de elegibilidade",
+    "queue": "Fila de casos",
+    "analyst": "Análise do caso",
+    "vault": "Cofre de documentos"
+  },
   "demoBarTitle": "Perfis Sintéticos de 1 Clique (FICTÍCIO)",
   "status": {
     "draft": "Rascunho",
@@ -18,10 +44,90 @@
     "approved": "Aprovado · SD-JWT Emitido",
     "rejected": "Recusado"
   },
+  "statusShort": {
+    "draft": "Rascunho",
+    "submitted": "Enviado",
+    "under_review": "Em análise",
+    "action_required": "Pendência",
+    "approved": "Aprovado",
+    "rejected": "Recusado"
+  },
+  "statusView": {
+    "deadlineLabel": "Prazo estimado",
+    "timelineAria": "Etapas do cadastro",
+    "headlines": {
+      "draft": "Cadastro ainda não enviado",
+      "submitted": "Cadastro recebido — iniciando verificações",
+      "under_review": "Seu cadastro está com um analista",
+      "action_required": "Precisamos de algo seu",
+      "approved": "Aprovado — seu passaporte está pronto",
+      "rejected": "Cadastro recusado"
+    },
+    "deadlines": {
+      "draft": "—",
+      "submitted": "menos de 5 min",
+      "under_review": "até 1 dia útil",
+      "action_required": "aguardando você",
+      "approved": "concluído",
+      "rejected": "—"
+    },
+    "milestones": {
+      "submittedTitle": "Cadastro enviado",
+      "submittedSub": "Seus dados sintéticos foram registrados com segurança",
+      "autoTitle": "Verificações automáticas",
+      "autoSub": "Documentos, CPF, OCR e fontes públicas",
+      "humanTitle": "Análise humana",
+      "humanSubReview": "Um analista de compliance avalia as evidências e decide",
+      "humanSubAction": "Pausada — aguardando seu reenvio de documento",
+      "doneApprovedTitle": "Passaporte emitido",
+      "doneApprovedSub": "Credencial Zero-PII SD-JWT pronta para compartilhar",
+      "doneRejectedTitle": "Cadastro recusado",
+      "doneRejectedSub": "Justificativa registrada na trilha de auditoria"
+    },
+    "requestsTitle": "Pedidos do analista",
+    "fixNow": "Reenviar agora",
+    "viewPassport": "Ver passaporte",
+    "continueOnboarding": "Continuar cadastro",
+    "whatNextTitle": "O que pode acontecer",
+    "whatNext1": "Aprovação: o passaporte Zero-PII fica disponível aqui na hora.",
+    "whatNext2": "Pedido de reenvio: você recebe o motivo exato aqui. Nada do que preencheu se perde.",
+    "whatNext3": "Recusa: você recebe a justificativa do analista registrada na auditoria.",
+    "notificationsTitle": "Avisos",
+    "notificationsEmpty": "Nenhum aviso recente para este perfil.",
+    "unreadableReason": "Imagem ilegível",
+    "receivedNotifTitle": "Cadastro recebido",
+    "receivedNotifBody": "Seu cadastro está com um analista de compliance. Avisamos aqui assim que houver novidade.",
+    "approvedNotifTitle": "Passaporte Zero-PII emitido",
+    "approvedNotifBody": "Sua credencial SD-JWT assinada em Ed25519 já pode ser compartilhada sem expor CPF ou endereço.",
+    "rejectedNotifTitle": "Cadastro recusado pelo analista",
+    "rejectedNotifBody": "A decisão humana foi registrada na trilha imutável de auditoria."
+  },
+  "caseQueue": {
+    "sortNote": "Ordenado por risco e tempo de espera",
+    "filtersAria": "Filtros da fila de casos",
+    "filterAll": "Todos",
+    "filterPending": "Pendência",
+    "filterPep": "PEP",
+    "filterMismatch": "Divergência",
+    "colCase": "Caso",
+    "colStatus": "Status",
+    "colRisk": "Risco",
+    "colWait": "Espera",
+    "flagHighDeposit": "Aporte alto",
+    "emptyTitle": "Nenhum caso com este filtro.",
+    "clearFilter": "Limpar filtro",
+    "openCaseAria": "Abrir análise do caso"
+  },
+  "confirmReset": {
+    "title": "Apagar dados da demonstração?",
+    "body": "Todos os perfis fictícios (TESTE-001, TESTE-002 e TESTE-003), documentos reenviados e decisões de auditoria voltam ao estado inicial.",
+    "cancel": "Cancelar",
+    "confirm": "Apagar dados"
+  },
   "timers": {
-    "active": "Tempo ativo do investidor",
-    "reviewWait": "Espera simulada de análise",
-    "goal": "Meta: < 5 min"
+    "active": "Tempo ativo",
+    "reviewWait": "Espera de análise",
+    "goal": "/ meta 5 min"
   },
   "steps": [
     "Identidade",

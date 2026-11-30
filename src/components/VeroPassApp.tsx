@@ -1,14 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Bot,
-  FileText,
-  Fingerprint,
-  FolderLock,
-  Globe,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowLeft, Check, WifiOff } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import ptDict from "@/messages/pt.json";
 import enDict from "@/messages/en.json";
@@ -33,8 +26,18 @@ import { OnboardingFlow } from "./OnboardingFlow";
 import { VaultWorkspace } from "./VaultWorkspace";
 import { AnalystConsole } from "./AnalystConsole";
 import { ZeroPiiPassport } from "./ZeroPiiPassport";
-
-type TabKey = "onboarding" | "vault" | "analyst" | "passport";
+import { StatusView } from "./StatusView";
+import { CaseQueueView } from "./CaseQueueView";
+import { AppNavigation } from "./shell/AppNavigation";
+import { ConfirmResetDialog } from "./shell/ConfirmResetDialog";
+import {
+  getStatusDotColor,
+  type AppPageKey,
+  type DemoProfileSummary,
+  type LegacyTabKey,
+  type ProfileCode,
+  type ThemeMode,
+} from "./shell/types";
 
 interface DemoStatePayload {
   sessionId: string;
@@ -44,16 +47,7 @@ interface DemoStatePayload {
   credential: IssuedSdJwtCredential | null;
   auditLog: AuditLogEntry[];
   auditChainVerification: { valid: boolean; checkedEntries: number; brokenAtIndex?: number };
-  allProfiles: Array<{
-    profileId: string;
-    code: "TESTE-001" | "TESTE-002" | "TESTE-003";
-    fullName: string;
-    status: InvestorCase["status"];
-    scenarioBadge: Record<Locale, string>;
-    scenarioDescription: Record<Locale, string>;
-    suggestedRisk: "low" | "medium" | "high";
-    hasCredential: boolean;
-  }>;
+  allProfiles: DemoProfileSummary[];
   documentMatrix: DocumentRequirement[];
   legalGlossary: LegalGlossaryTerm[];
 }
@@ -70,21 +64,69 @@ function getOrCreateBrowserSessionId(): string {
 
 export function VeroPassApp() {
   const [locale, setLocale] = useState<Locale>("pt");
-  const [tab, setTab] = useState<TabKey>("onboarding");
-  const [profileId, setProfileId] = useState<"TESTE-001" | "TESTE-002" | "TESTE-003">("TESTE-001");
+  const [theme, setTheme] = useState<ThemeMode>("dark");
+  const [page, setPage] = useState<AppPageKey>("onboarding");
+  const [profileId, setProfileId] = useState<ProfileCode>("TESTE-001");
   const [sessionId, setSessionId] = useState<string>("init");
   const [state, setState] = useState<DemoStatePayload | null>(null);
   const [loadError, setLoadError] = useState<boolean>(false);
-  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
+  const [resetting, setResetting] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const dict = locale === "pt" ? ptDict : enDict;
   const tokenCacheRef = useRef<Record<string, string>>({});
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flashToast = useCallback((message: string) => {
+    setToastMessage(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
+  // Hydrate persisted theme preference from localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem("vp-theme");
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+        document.documentElement.dataset.theme = saved;
+      } else {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {
+      document.documentElement.dataset.theme = "dark";
+    }
+  }, []);
+
+  // Sync <html lang="..."> on locale toggle for screen readers
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale === "pt" ? "pt-BR" : "en";
+    }
+  }, [locale]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === "light" ? "dark" : "light";
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.theme = next;
+      }
+      try {
+        window.localStorage.setItem("vp-theme", next);
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next;
+    });
+  }, []);
 
   const getSignedToken = useCallback(
     async (
       sid: string,
       role: "investor" | "analyst" | "verifier",
-      targetProfileId?: "TESTE-001" | "TESTE-002" | "TESTE-003",
+      targetProfileId?: ProfileCode,
     ): Promise<string> => {
       const cacheKey = `${sid}:${role}:${targetProfileId ?? "global"}`;
       if (tokenCacheRef.current[cacheKey]) return tokenCacheRef.current[cacheKey];
@@ -134,7 +176,11 @@ export function VeroPassApp() {
     setSessionId(sid);
     if (typeof window !== "undefined") {
       const savedProfile = window.sessionStorage.getItem("veropass_active_profile");
-      if (savedProfile === "TESTE-001" || savedProfile === "TESTE-002" || savedProfile === "TESTE-003") {
+      if (
+        savedProfile === "TESTE-001" ||
+        savedProfile === "TESTE-002" ||
+        savedProfile === "TESTE-003"
+      ) {
         setProfileId(savedProfile);
         void fetchState(savedProfile, sid);
         return;
@@ -152,14 +198,23 @@ export function VeroPassApp() {
     void fetchState(profileId, sessionId);
   }, [fetchState, profileId, sessionId]);
 
-  async function handleResetDemo() {
-    await fetch("/api/demo/reset", {
-      method: "POST",
-      headers: { "x-veropass-session": sessionId },
-    });
-    await fetchState(profileId, sessionId);
-    setResetNotice(dict.resetDone);
-    setTimeout(() => setResetNotice(null), 3500);
+  const handleLegacyNavigate = useCallback((nextTab: LegacyTabKey) => {
+    setPage(nextTab);
+  }, []);
+
+  async function handleConfirmResetDemo() {
+    setResetting(true);
+    try {
+      await fetch("/api/demo/reset", {
+        method: "POST",
+        headers: { "x-veropass-session": sessionId },
+      });
+      await fetchState(profileId, sessionId);
+      setResetDialogOpen(false);
+      flashToast(dict.resetDone);
+    } finally {
+      setResetting(false);
+    }
   }
 
   async function handleSaveProgress(payload: {
@@ -311,263 +366,272 @@ export function VeroPassApp() {
     return bundle;
   }
 
+  const activeProfileName = state?.activeCase.form.fullName ?? profileId;
+  const activeStatus = state?.activeCase.status ?? "under_review";
+  const hasPendingInvestorAlert =
+    activeStatus === "action_required" ||
+    (state?.activeCase.documents.some(
+      (doc) => doc.versions[doc.versions.length - 1]?.status === "rejected",
+    ) ??
+      false);
+
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
-      {/* Top Agency Header */}
-      <header className="glass-card-brand overflow-hidden rounded-2xl px-5 py-4">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-400/60 to-cyan-400/50"
-        />
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3.5">
-            {/* Official VeroPass Shield-V-Globe Emblem */}
-            <VeroPassMark size={46} container decorative />
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <VeroPassWordmark as="h1" size="md" />
-                <span className="rounded-full border border-teal-400/35 bg-teal-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-teal-200">
-                  {dict.hackathonBadge}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">{dict.brandTagline}</p>
-            </div>
-          </div>
+    <div
+      data-theme={theme}
+      className="flex min-h-screen flex-col bg-[var(--vp-bg)] text-[var(--vp-text)] lg:flex-row"
+    >
+      {/* W3C WAI Skip to main content */}
+      <a
+        href="#vp-main"
+        className="fixed -left-[9999px] top-2 z-50 rounded-lg bg-[var(--vp-text)] px-3 py-2 text-[13px] font-semibold text-[var(--vp-bg)] focus:left-2"
+      >
+        {dict.nav.skipToContent}
+      </a>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Clean PT-BR / EN Toggle (Marco's live tip + Joe Yoder accessibility) */}
-            <div
-              role="group"
-              aria-label="Language switcher"
-              className="inline-flex items-center rounded-xl border border-white/15 bg-slate-950/75 p-1 text-xs"
-            >
-              <Globe className="mx-1.5 h-3.5 w-3.5 text-slate-400" />
-              <button
-                type="button"
-                onClick={() => setLocale("pt")}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                  locale === "pt"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                PT-BR
-              </button>
-              <button
-                type="button"
-                onClick={() => setLocale("en")}
-                className={`rounded-lg px-2.5 py-1 font-semibold transition ${
-                  locale === "en"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-slate-300 hover:text-white"
-                }`}
-              >
-                EN
-              </button>
-            </div>
+      {/* Left Sticky Desktop Sidebar + Mobile Sticky Bar */}
+      <AppNavigation
+        locale={locale}
+        dict={dict}
+        theme={theme}
+        activePage={page}
+        activeProfileCode={profileId}
+        activeProfileName={activeProfileName}
+        profiles={state?.allProfiles ?? []}
+        hasPendingInvestorAlert={hasPendingInvestorAlert}
+        onSelectPage={setPage}
+        onSelectProfile={setProfileId}
+        onChangeLocale={setLocale}
+        onToggleTheme={handleToggleTheme}
+        onRequestReset={() => setResetDialogOpen(true)}
+      />
 
-            <button
-              type="button"
-              onClick={() => void handleResetDemo()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:border-rose-400/40 hover:text-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{dict.resetDemo}</span>
-            </button>
-          </div>
-        </div>
-
-        {resetNotice && (
-          <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200">
-            {resetNotice}
-          </p>
-        )}
-      </header>
-
-      {/* 1-Click Judge Demo Profile Bar (TESTE-001 / TESTE-002 / TESTE-003) */}
-      <section aria-label={dict.demoBarTitle} className="mt-5">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            {dict.demoBarTitle}
-          </span>
-          <span className="font-mono text-[11px] text-slate-500">
-            {locale === "pt" ? "Sem login · 1 clique" : "No login · 1 click"}
-          </span>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-3">
-          {(state?.allProfiles ?? []).map((p) => {
-            const isSelected = p.code === profileId;
-            return (
-              <button
-                key={p.code}
-                type="button"
-                onClick={() => setProfileId(p.code)}
-                className={`glass-card-hover rounded-2xl border p-4 text-left ${
-                  isSelected
-                    ? "border-emerald-400/60 bg-emerald-500/[0.09] shadow-lg shadow-emerald-500/10"
-                    : "border-white/10 bg-white/[0.02] hover:bg-white/[0.04]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-emerald-300">{p.code}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      p.status === "approved"
-                        ? "bg-emerald-500/20 text-emerald-200"
-                        : p.status === "action_required"
-                          ? "bg-rose-500/20 text-rose-200"
-                          : "bg-cyan-500/20 text-cyan-200"
-                    }`}
-                  >
-                    {dict.status[p.status]}
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main
+          id="vp-main"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1220px] flex-1 px-4 pb-16 pt-5 outline-none sm:px-6 lg:px-10 lg:pb-20 lg:pt-9"
+        >
+          {/* Contextual Minimalist Page Header */}
+          <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              {page !== "queue" && state && (
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--vp-text-muted)]">
+                  {page === "analyst" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPage("queue")}
+                        className="inline-flex items-center gap-1 text-[13px] text-[var(--vp-text-muted)] transition hover:text-[var(--vp-text)]"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        <span>{dict.nav.backToQueue}</span>
+                      </button>
+                      <span className="text-[var(--vp-text-disabled)]">/</span>
+                    </>
+                  )}
+                  <span className="truncate">{activeProfileName}</span>
+                  <span className="font-mono text-xs text-[var(--vp-text-faint)]">{profileId}</span>
+                  <span className="text-[var(--vp-text-disabled)]">/</span>
+                  <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: getStatusDotColor(activeStatus) }}
+                    />
+                    <span>{dict.statusShort[activeStatus]}</span>
                   </span>
                 </div>
-                <p className="mt-1.5 text-sm font-semibold text-white">
-                  {p.fullName} ·{" "}
-                  <span className="text-xs font-medium text-cyan-300">
-                    {p.scenarioBadge[locale]}
-                  </span>
-                </p>
-                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-400">
-                  {p.scenarioDescription[locale]}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+              )}
 
-      {/* 4 Bounded Context Navigation Tabs */}
-      <nav
-        aria-label={locale === "pt" ? "Módulos VeroPass" : "VeroPass modules"}
-        className="mt-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4"
-      >
-        {[
-          { key: "onboarding" as const, label: dict.tabs.onboarding, icon: FileText },
-          { key: "vault" as const, label: dict.tabs.vault, icon: FolderLock },
-          { key: "analyst" as const, label: dict.tabs.analyst, icon: Bot },
-          { key: "passport" as const, label: dict.tabs.passport, icon: Fingerprint },
-        ].map(({ key, label, icon: Icon }) => {
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-bold transition ${
-                active
-                  ? "border-emerald-400/50 bg-gradient-to-r from-emerald-500/20 to-cyan-500/15 text-white shadow-md shadow-emerald-500/10"
-                  : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white"
-              }`}
-            >
-              <Icon className={`h-4 w-4 ${active ? "text-emerald-300" : "text-slate-500"}`} />
-              <span className="truncate">{label}</span>
-            </button>
-          );
-        })}
-      </nav>
+              <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[var(--vp-text)]">
+                {dict.pageTitles[page]}
+              </h1>
+            </div>
 
-      {/* Active Bounded Context Workspace */}
-      <main className="mt-6">
-        {!state ? (
-          <div className="glass-card-brand flex flex-col items-center justify-center gap-4 rounded-2xl p-10 text-center text-sm text-slate-400">
-            <VeroPassMark
-              size={52}
-              container
-              decorative
-              className={loadError ? "opacity-75" : "animate-pulse"}
-            />
-            {loadError ? (
-              <div className="space-y-3">
-                <p className="text-rose-300">
+            {page === "queue" && (
+              <span className="text-[13px] text-[var(--vp-text-muted)]">
+                {dict.caseQueue.sortNote}
+              </span>
+            )}
+
+            {page === "onboarding" && (
+              <span className="hidden font-mono text-[11px] text-[var(--vp-text-faint)] sm:inline">
+                {dict.brandTagline}
+              </span>
+            )}
+          </header>
+
+          {/* Active Workspace / Loading Skeleton / Offline Retry */}
+          {!state ? (
+            loadError ? (
+              <section
+                role="alert"
+                className="vp-card flex flex-col items-center justify-center gap-3 px-6 py-14 text-center"
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--vp-danger-soft)] text-[var(--vp-danger)]">
+                  <WifiOff className="h-5 w-5" />
+                </span>
+                <h2 className="text-base font-semibold text-[var(--vp-text)]">
                   {locale === "pt"
-                    ? "Não foi possível conectar à API do VeroPass. Verifique sua conexão ou se o servidor local está rodando."
-                    : "Could not reach the VeroPass API. Check your connection or verify the local server is running."}
+                    ? "Não foi possível carregar os dados"
+                    : "Could not load your data"}
+                </h2>
+                <p className="max-w-md text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
+                  {locale === "pt"
+                    ? "Verifique sua conexão ou se o servidor local está rodando."
+                    : "Check your connection or verify the local server is running."}
                 </p>
                 <button
                   type="button"
                   onClick={() => void fetchState(profileId, sessionId)}
-                  className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:brightness-110"
+                  className="mt-2 h-9 rounded-lg border border-[var(--vp-border-strong)] bg-[rgba(var(--vp-ink-rgb),0.04)] px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.08)]"
                 >
-                  {locale === "pt" ? "Tentar novamente" : "Retry connection"}
+                  {locale === "pt" ? "Tentar de novo" : "Try again"}
                 </button>
-              </div>
+              </section>
             ) : (
-              <p className="text-slate-300">
-                {locale === "pt"
-                  ? "Carregando demonstração VeroPass..."
-                  : "Loading VeroPass demo..."}
-              </p>
-            )}
-          </div>
-        ) : (
-          <>
-            {tab === "onboarding" && (
-              <OnboardingFlow
-                locale={locale}
-                dict={dict}
-                activeCase={state.activeCase}
-                documentMatrix={state.documentMatrix}
-                legalGlossary={state.legalGlossary}
-                onSaveProgress={handleSaveProgress}
-                onUploadDocument={handleUploadDocument}
-                onNavigateTab={setTab}
-              />
-            )}
+              <div
+                aria-busy="true"
+                aria-label={locale === "pt" ? "Carregando" : "Loading"}
+                className="flex flex-col gap-5"
+              >
+                <div className="flex gap-2">
+                  <div className="h-7 w-28 animate-pulse rounded-lg bg-[rgba(var(--vp-ink-rgb),0.06)]" />
+                  <div className="h-7 w-28 animate-pulse rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)]" />
+                  <div className="h-7 w-28 animate-pulse rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)]" />
+                </div>
+                <div className="vp-card flex flex-col gap-4 p-7">
+                  <div className="h-4 w-2/5 animate-pulse rounded bg-[rgba(var(--vp-ink-rgb),0.07)]" />
+                  <div className="h-3 w-3/4 animate-pulse rounded bg-[rgba(var(--vp-ink-rgb),0.04)]" />
+                  <div className="h-10 w-full animate-pulse rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)]" />
+                  <div className="h-10 w-full animate-pulse rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)]" />
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="animate-focus-in">
+              {page === "status" && (
+                <StatusView
+                  locale={locale}
+                  dict={dict}
+                  activeCase={state.activeCase}
+                  documentMatrix={state.documentMatrix}
+                  credential={state.credential}
+                  auditLog={state.auditLog}
+                  onNavigatePage={setPage}
+                />
+              )}
 
-            {tab === "vault" && (
-              <VaultWorkspace
-                locale={locale}
-                dict={dict}
-                activeCase={state.activeCase}
-                checklist={state.checklist}
-                onSearchVault={handleSearchVault}
-                onRunIdorProof={handleRunIdorProof}
-                onRunForgedTokenProof={handleRunForgedTokenProof}
-              />
-            )}
+              {page === "queue" && (
+                <CaseQueueView
+                  locale={locale}
+                  dict={dict}
+                  profiles={state.allProfiles}
+                  activeProfileCode={profileId}
+                  onOpenCase={(code) => {
+                    setProfileId(code);
+                    setPage("analyst");
+                  }}
+                />
+              )}
 
-            {tab === "analyst" && (
-              <AnalystConsole
-                locale={locale}
-                dict={dict}
-                activeCase={state.activeCase}
-                opinion={state.opinion}
-                auditLog={state.auditLog}
-                auditChainVerification={state.auditChainVerification}
-                onRecordDecision={handleRecordDecision}
-                onRefreshAgent={handleRefreshAgent}
-                onNavigateTab={setTab}
-              />
-            )}
+              {page === "onboarding" && (
+                <div className="vp-workspace-legacy">
+                  <OnboardingFlow
+                    locale={locale}
+                    dict={dict}
+                    activeCase={state.activeCase}
+                    documentMatrix={state.documentMatrix}
+                    legalGlossary={state.legalGlossary}
+                    onSaveProgress={handleSaveProgress}
+                    onUploadDocument={handleUploadDocument}
+                    onNavigateTab={handleLegacyNavigate}
+                  />
+                </div>
+              )}
 
-            {tab === "passport" && (
-              <ZeroPiiPassport
-                locale={locale}
-                dict={dict}
-                activeCase={state.activeCase}
-                credential={state.credential}
-                onVerifySelective={handleVerifySelective}
-                onShareMultiCounterparty={handleShareMultiCounterparty}
-                onNavigateTab={setTab}
-              />
-            )}
-          </>
-        )}
-      </main>
+              {page === "vault" && (
+                <div className="vp-workspace-legacy">
+                  <VaultWorkspace
+                    locale={locale}
+                    dict={dict}
+                    activeCase={state.activeCase}
+                    checklist={state.checklist}
+                    onSearchVault={handleSearchVault}
+                    onRunIdorProof={handleRunIdorProof}
+                    onRunForgedTokenProof={handleRunForgedTokenProof}
+                  />
+                </div>
+              )}
 
-      {/* Privacy & Synthetic Data Footer (04-guia.md L24) */}
-      <footer className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-4">
-        <div className="flex flex-col items-center justify-between gap-3 text-center text-xs text-slate-400 sm:flex-row sm:text-left">
-          <div className="inline-flex shrink-0 items-center gap-2">
-            <VeroPassMark size={22} variant="compact" decorative />
-            <VeroPassWordmark size="sm" />
-            <span className="font-mono text-[10px] text-slate-500">· MIT · 2026</span>
-          </div>
-          <p className="leading-relaxed">{dict.footerNotice}</p>
+              {page === "analyst" && (
+                <div className="vp-workspace-legacy">
+                  <AnalystConsole
+                    locale={locale}
+                    dict={dict}
+                    activeCase={state.activeCase}
+                    opinion={state.opinion}
+                    auditLog={state.auditLog}
+                    auditChainVerification={state.auditChainVerification}
+                    onRecordDecision={handleRecordDecision}
+                    onRefreshAgent={handleRefreshAgent}
+                    onNavigateTab={handleLegacyNavigate}
+                  />
+                </div>
+              )}
+
+              {page === "passport" && (
+                <div className="vp-workspace-legacy">
+                  <ZeroPiiPassport
+                    locale={locale}
+                    dict={dict}
+                    activeCase={state.activeCase}
+                    credential={state.credential}
+                    onVerifySelective={handleVerifySelective}
+                    onShareMultiCounterparty={handleShareMultiCounterparty}
+                    onNavigateTab={handleLegacyNavigate}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Minimalist Synthetic Privacy Footer */}
+          <footer className="mt-12 border-t border-[var(--vp-border)] pt-5">
+            <div className="flex flex-col items-center justify-between gap-2.5 text-center text-xs text-[var(--vp-text-faint)] sm:flex-row sm:text-left">
+              <div className="inline-flex shrink-0 items-center gap-2">
+                <VeroPassMark size={20} variant="compact" decorative />
+                <VeroPassWordmark size="sm" className="text-sm" />
+                <span className="font-mono text-[10px] text-[var(--vp-text-disabled)]">
+                  · MIT · 2026
+                </span>
+              </div>
+              <p className="leading-relaxed">{dict.footerNotice}</p>
+            </div>
+          </footer>
+        </main>
+      </div>
+
+      {/* Accessible Confirmation Dialog before Resetting Demo State */}
+      <ConfirmResetDialog
+        open={resetDialogOpen}
+        dict={dict}
+        busy={resetting}
+        onCancel={() => setResetDialogOpen(false)}
+        onConfirm={() => void handleConfirmResetDemo()}
+      />
+
+      {/* Floating Status Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-subtle)] px-3.5 py-2.5 text-[13px] text-[var(--vp-text)] shadow-2xl"
+        >
+          <Check className="h-4 w-4 text-[var(--vp-accent)]" />
+          <span>{toastMessage}</span>
         </div>
-      </footer>
+      )}
     </div>
   );
 }

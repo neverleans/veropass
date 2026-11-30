@@ -9,6 +9,32 @@
     "analyst": "3. AI Agent & Analyst",
     "passport": "4. Zero-PII Passport"
   },
+  "nav": {
+    "investorGroup": "Investor",
+    "complianceGroup": "Compliance",
+    "onboarding": "Onboarding",
+    "status": "Status",
+    "passport": "Passport",
+    "queue": "Case queue",
+    "analyst": "Case review",
+    "vault": "Document vault",
+    "skipToContent": "Skip to content",
+    "demoProfile": "Demo profile",
+    "languageAria": "Language",
+    "lightTheme": "Light theme",
+    "darkTheme": "Dark theme",
+    "resetAria": "Delete demo data",
+    "syntheticNote": "100% synthetic data. Never upload real documents.",
+    "backToQueue": "Case queue"
+  },
+  "pageTitles": {
+    "onboarding": "Investor onboarding",
+    "status": "Application status",
+    "passport": "Eligibility passport",
+    "queue": "Case queue",
+    "analyst": "Case review",
+    "vault": "Document vault"
+  },
   "demoBarTitle": "1-Click Synthetic Test Profiles (FICTÍCIO)",
   "status": {
     "draft": "Draft",
@@ -18,10 +44,90 @@
     "approved": "Approved · SD-JWT Issued",
     "rejected": "Rejected"
   },
+  "statusShort": {
+    "draft": "Draft",
+    "submitted": "Submitted",
+    "under_review": "Under review",
+    "action_required": "Action required",
+    "approved": "Approved",
+    "rejected": "Rejected"
+  },
+  "statusView": {
+    "deadlineLabel": "Estimated time",
+    "timelineAria": "Application progress",
+    "headlines": {
+      "draft": "Application not submitted yet",
+      "submitted": "Application received — running checks",
+      "under_review": "Your application is with an analyst",
+      "action_required": "We need something from you",
+      "approved": "Approved — your passport is ready",
+      "rejected": "Application rejected"
+    },
+    "deadlines": {
+      "draft": "—",
+      "submitted": "under 5 min",
+      "under_review": "up to 1 business day",
+      "action_required": "waiting on you",
+      "approved": "done",
+      "rejected": "—"
+    },
+    "milestones": {
+      "submittedTitle": "Application submitted",
+      "submittedSub": "Your synthetic details were recorded securely",
+      "autoTitle": "Automated checks",
+      "autoSub": "Documents, tax ID, OCR, and public sources",
+      "humanTitle": "Human review",
+      "humanSubReview": "A compliance analyst reviews evidence and makes the final call",
+      "humanSubAction": "Paused — waiting for your document re-upload",
+      "doneApprovedTitle": "Passport issued",
+      "doneApprovedSub": "Zero-PII SD-JWT credential ready to share",
+      "doneRejectedTitle": "Application rejected",
+      "doneRejectedSub": "Rationale recorded in the audit trail"
+    },
+    "requestsTitle": "Requests from the analyst",
+    "fixNow": "Re-upload now",
+    "viewPassport": "View passport",
+    "continueOnboarding": "Continue onboarding",
+    "whatNextTitle": "What can happen next",
+    "whatNext1": "Approved: your Zero-PII passport becomes available here right away.",
+    "whatNext2": "Re-upload request: you get the exact reason here. Nothing you entered is lost.",
+    "whatNext3": "Rejection: you receive the analyst's rationale recorded in the audit log.",
+    "notificationsTitle": "Notifications",
+    "notificationsEmpty": "No recent notifications for this profile.",
+    "unreadableReason": "Unreadable image",
+    "receivedNotifTitle": "Application received",
+    "receivedNotifBody": "Your application is with a compliance analyst. We will notify you here as soon as there is an update.",
+    "approvedNotifTitle": "Zero-PII Passport issued",
+    "approvedNotifBody": "Your Ed25519-signed SD-JWT credential is ready to share without exposing tax ID or address.",
+    "rejectedNotifTitle": "Application rejected by analyst",
+    "rejectedNotifBody": "The human decision was recorded in the append-only audit trail."
+  },
+  "caseQueue": {
+    "sortNote": "Sorted by risk and waiting time",
+    "filtersAria": "Case queue filters",
+    "filterAll": "All",
+    "filterPending": "Pending",
+    "filterPep": "PEP",
+    "filterMismatch": "Mismatch",
+    "colCase": "Case",
+    "colStatus": "Status",
+    "colRisk": "Risk",
+    "colWait": "Waiting",
+    "flagHighDeposit": "High deposit",
+    "emptyTitle": "No cases match this filter.",
+    "clearFilter": "Clear filter",
+    "openCaseAria": "Open case review"
+  },
+  "confirmReset": {
+    "title": "Delete demo data?",
+    "body": "All synthetic profiles (TESTE-001, TESTE-002, and TESTE-003), uploaded document versions, and audit decisions will return to their initial state.",
+    "cancel": "Cancel",
+    "confirm": "Delete data"
+  },
   "timers": {
-    "active": "Investor active time",
-    "reviewWait": "Simulated review wait",
-    "goal": "Target: < 5 min"
+    "active": "Active time",
+    "reviewWait": "Review wait",
+    "goal": "/ goal 5 min"
   },
   "steps": [
     "Identity",

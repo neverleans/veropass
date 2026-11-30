@@ -304,11 +304,11 @@ export function VeroPassWordmark({
 
   return (
     <Tag
-      className={`font-display font-bold tracking-[-0.03em] text-white ${WORDMARK_SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`font-display font-bold tracking-[-0.03em] text-[var(--vp-text)] ${WORDMARK_SIZE_CLASSES[size]} ${className}`.trim()}
     >
       Vero
       {tone === "gradient" ? (
-        <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent">
+        <span className="vp-wordmark-accent">
           Pass
         </span>
       ) : (
