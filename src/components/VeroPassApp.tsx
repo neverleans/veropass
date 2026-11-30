@@ -114,7 +114,13 @@ export function VeroPassApp() {
     setTheme((prev) => {
       const next: ThemeMode = prev === "light" ? "dark" : "light";
       if (typeof document !== "undefined") {
-        document.documentElement.dataset.theme = next;
+        const root = document.documentElement;
+        root.dataset.themeSwitching = "true";
+        root.dataset.theme = next;
+        void root.offsetHeight;
+        requestAnimationFrame(() => {
+          delete root.dataset.themeSwitching;
+        });
       }
       try {
         window.localStorage.setItem("vp-theme", next);
@@ -459,7 +465,7 @@ export function VeroPassApp() {
                 </div>
               )}
 
-              <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[var(--vp-text)]">
+              <h1 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[var(--vp-text)]">
                 {dict.pageTitles[page]}
               </h1>
             </div>
