@@ -14,6 +14,15 @@ const PatchOnboardingSchema = z.object({
   currentStep: z.number().int().min(1).max(6).optional(),
   activeUserSeconds: z.number().int().min(0).max(86400).optional(),
   submit: z.boolean().optional(),
+  resumeEmailSentTo: z.string().email().optional(),
+  divergenceExplanation: z
+    .object({
+      kind: z.enum(["two_residences", "moved_recently"]),
+      note: z.string().max(400).default(""),
+      attachmentName: z.string().max(160).optional(),
+    })
+    .nullable()
+    .optional(),
   form: z
     .object({
       fullName: z.string().min(2).max(120),
@@ -87,6 +96,46 @@ export async function PATCH(
 
   const nowIso = new Date().toISOString();
   investorCase.metrics.lastSavedAt = nowIso;
+
+  if (parsed.data.divergenceExplanation !== undefined) {
+    if (parsed.data.divergenceExplanation === null) {
+      investorCase.divergenceExplanation = null;
+    } else {
+      const exp = parsed.data.divergenceExplanation;
+      investorCase.divergenceExplanation = {
+        kind: exp.kind,
+        note: exp.note.trim(),
+        attachmentName: exp.attachmentName?.trim() || undefined,
+        submittedAt: nowIso,
+      };
+      const kindPt =
+        exp.kind === "two_residences" ? "tenho duas residências" : "mudei recentemente";
+      const kindEn = exp.kind === "two_residences" ? "two residences" : "moved recently";
+      session.auditLog = appendAuditEntry(session.auditLog, {
+        profileId,
+        actorRole: resolved.actor.role,
+        actorName: investorCase.form.fullName,
+        action: "INVESTOR_EXPLANATION_SUBMITTED",
+        summary: {
+          pt: `Justificativa de divergência enviada (${kindPt})${exp.note.trim() ? `: "${exp.note.trim()}"` : ""}${exp.attachmentName ? ` · anexo ${exp.attachmentName}` : ""}.`,
+          en: `Address mismatch explanation submitted (${kindEn})${exp.note.trim() ? `: "${exp.note.trim()}"` : ""}${exp.attachmentName ? ` · attachment ${exp.attachmentName}` : ""}.`,
+        },
+      });
+    }
+  }
+
+  if (parsed.data.resumeEmailSentTo) {
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: resolved.actor.role,
+      actorName: investorCase.form.fullName,
+      action: "RESUME_LINK_SENT",
+      summary: {
+        pt: `Link simulado para continuar o cadastro depois (etapa ${investorCase.currentStep} de 6) registrado para ${parsed.data.resumeEmailSentTo}.`,
+        en: `Simulated resume-later link (step ${investorCase.currentStep} of 6) recorded for ${parsed.data.resumeEmailSentTo}.`,
+      },
+    });
+  }
 
   if (parsed.data.submit) {
     const hasRejectedDoc = investorCase.documents.some(

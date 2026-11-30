@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, Mail, X } from "lucide-react";
+import type { Locale } from "@/domain/onboarding/types";
+
+interface ResumeLaterModalProps {
+  open: boolean;
+  locale: Locale;
+  defaultEmail: string;
+  currentStep: number;
+  onClose: () => void;
+  onSendResumeLink: (email: string) => Promise<void>;
+}
+
+export function ResumeLaterModal({
+  open,
+  locale,
+  defaultEmail,
+  currentStep,
+  onClose,
+  onSendResumeLink,
+}: ResumeLaterModalProps) {
+  const [email, setEmail] = useState(defaultEmail);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isPt = locale === "pt";
+
+  useEffect(() => {
+    if (!open) return;
+    setEmail(defaultEmail);
+    setSent(false);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 30);
+    return () => clearTimeout(focusTimer);
+  }, [open, defaultEmail]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !sending) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, sending, onClose]);
+
+  if (!open) return null;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.includes("@")) return;
+    setSending(true);
+    try {
+      await onSendResumeLink(email.trim());
+      setSent(true);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !sending) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vp-resume-modal-title"
+        data-testid="resume-later-modal"
+        className="flex w-full max-w-[420px] flex-col gap-3.5 rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
+      >
+        <div className="flex items-center gap-2.5">
+          <Mail className="h-4 w-4 text-[var(--vp-text-muted)]" />
+          <h2
+            id="vp-resume-modal-title"
+            className="flex-1 text-base font-semibold text-[var(--vp-text)]"
+          >
+            {isPt ? "Continuar depois" : "Finish later"}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isPt ? "Fechar" : "Close"}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--vp-text-muted)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.06)] hover:text-[var(--vp-text)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {!sent ? (
+          <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
+            <p className="text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
+              {isPt
+                ? "Enviamos um link de retomada (simulado e auditado) para você voltar exatamente de onde parou."
+                : "We will send a simulated auditable resume link so you can pick up right where you left off."}
+            </p>
+            <input
+              ref={inputRef}
+              type="email"
+              required
+              aria-label={isPt ? "E-mail" : "Email"}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 text-sm text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={sending}
+              className="h-10 rounded-lg bg-[var(--vp-accent)] text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:opacity-50"
+            >
+              {isPt ? "Enviar link" : "Send link"}
+            </button>
+          </form>
+        ) : (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-[var(--vp-accent-soft)] p-3.5 text-[13px] leading-relaxed text-[var(--vp-text)]"
+          >
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vp-accent)]" />
+            <span>
+              {isPt
+                ? `Link registrado para ${email}. Vale por 7 dias e abre na etapa ${currentStep} de 6.`
+                : `Link recorded for ${email}. It is valid for 7 days and opens at step ${currentStep} of 6.`}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

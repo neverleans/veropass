@@ -1,117 +1,175 @@
 "use client";
 
-import { ShieldCheck } from "lucide-react";
+import { AlertTriangle, Check, ArrowRight } from "lucide-react";
 import type { InvestorCase, InvestorFormData, Locale } from "@/domain/onboarding/types";
 import {
   CATEGORY_LABELS,
-  DOC_STATUS_LABELS,
+  INCOME_BAND_LABELS,
   SOURCE_OF_FUNDS_LABELS,
 } from "@/domain/onboarding/labels";
+import type { AppPageKey } from "../shell/types";
 
 interface Props {
   locale: Locale;
   activeCase: InvestorCase;
   form: InvestorFormData;
-  busy: boolean;
-  submitLabel: string;
-  onJumpStep: (step: number) => void;
-  onSubmit: () => void;
+  submittedNow: boolean;
+  submitBlocker: string | null;
+  onEditFromReview: (step: number) => void;
+  onNavigatePage: (page: AppPageKey) => void;
 }
 
 export function OnboardingStepReview({
   locale,
   activeCase,
   form,
-  busy,
-  submitLabel,
-  onJumpStep,
-  onSubmit,
+  submittedNow,
+  submitBlocker,
+  onEditFromReview,
+  onNavigatePage,
 }: Props) {
-  const rows = [
+  const isPt = locale === "pt";
+  const addrDoc = activeCase.documents.find((d) => d.category === "proof_of_address");
+  const addrLatest = addrDoc?.versions[addrDoc.versions.length - 1];
+  const addrRejected = addrLatest?.status === "rejected";
+  const addrMismatch =
+    addrLatest?.status === "ocr_verified" &&
+    addrLatest.extractedFields.some((field) => !field.matchesForm);
+
+  if (submittedNow) {
+    return (
+      <div
+        data-testid="onboarding-submitted-card"
+        className="flex flex-col items-center gap-3 py-8 text-center"
+      >
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--vp-accent-soft)] text-[var(--vp-accent)]">
+          <Check className="h-5 w-5 stroke-[2.5]" />
+        </span>
+        <h3 className="text-base font-semibold text-[var(--vp-text)]">
+          {isPt ? "Cadastro enviado para análise" : "Onboarding submitted for review"}
+        </h3>
+        <p className="max-w-md text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
+          {isPt
+            ? "Um analista revisa o parecer do agente e registra a decisão final. Você recebe o passaporte assim que for aprovado."
+            : "An analyst reviews the agent opinion and records the final decision. You get your passport as soon as it is approved."}
+        </p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onNavigatePage("status")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)]"
+          >
+            <span>{isPt ? "Acompanhar cadastro" : "Track application"}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigatePage("analyst")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-4 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)]"
+          >
+            <span>{isPt ? "Abrir análise do caso" : "Open case review"}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const rows: Array<{
+    label: string;
+    value: string;
+    warn?: string;
+    targetStep: number;
+  }> = [
     {
-      label: locale === "pt" ? "Identidade" : "Identity",
-      value: `${form.fullName} · CPF ${form.cpf} · ${form.birthDate}`,
+      label: isPt ? "Identidade" : "Identity",
+      value: `${form.fullName} · CPF ${form.cpf} · ${form.birthDate.split("-").reverse().join("/")}`,
       targetStep: 1,
     },
     {
-      label: locale === "pt" ? "Residência Fiscal" : "Tax Residency",
-      value: `${form.street}, ${form.city}/${form.state} (${form.cep}) · ${form.taxResidencyCountry}`,
+      label: isPt ? "Endereço fiscal" : "Tax address",
+      value: `${form.street}, ${form.city}/${form.state} · ${form.cep} · ${form.taxResidencyCountry}`,
       targetStep: 2,
     },
     {
-      label: locale === "pt" ? "Documentos no Cofre" : "Vault Documents",
+      label: isPt ? "Documentos" : "Documents",
       value: activeCase.documents
         .map((d) => {
           const lv = d.versions[d.versions.length - 1];
-          return `${CATEGORY_LABELS[d.category][locale]} (v${lv.version}: ${DOC_STATUS_LABELS[lv.status][locale]})`;
+          return `${CATEGORY_LABELS[d.category][locale]} v${lv.version}`;
         })
         .join(" · "),
+      warn: addrRejected
+        ? isPt
+          ? "Comprovante de residência ilegível — reenvie antes de enviar."
+          : "Proof of address unreadable — re-upload before submitting."
+        : addrMismatch
+          ? isPt
+            ? "Endereço do comprovante diverge da ficha — será revisado pelo analista."
+            : "Bill address differs from form — will be reviewed by the analyst."
+          : undefined,
       targetStep: 3,
     },
     {
-      label: locale === "pt" ? "Origem & Aporte" : "Source & Deposit",
-      value: `${SOURCE_OF_FUNDS_LABELS[form.sourceOfFunds][locale]} · US$ ${form.estimatedInitialDepositUsd.toLocaleString(locale === "pt" ? "pt-BR" : "en-US")}`,
+      label: isPt ? "Perfil financeiro" : "Financial profile",
+      value: `${SOURCE_OF_FUNDS_LABELS[form.sourceOfFunds][locale]} · ${INCOME_BAND_LABELS[form.monthlyIncomeBand][locale]} · US$ ${form.estimatedInitialDepositUsd.toLocaleString(isPt ? "pt-BR" : "en-US")}${form.pepSelfDeclared ? (isPt ? " · declarou PEP" : " · declared PEP") : ""}`,
       targetStep: 4,
     },
     {
-      label: locale === "pt" ? "Termos Internacionais" : "International Terms",
+      label: isPt ? "Termos" : "Terms",
       value:
         form.acceptedTerms && form.understoodEnglishTerms
-          ? locale === "pt"
-            ? "W-8BEN & cláusulas compreendidas e aceitas"
-            : "W-8BEN & clauses understood and accepted"
-          : locale === "pt"
+          ? isPt
+            ? "W-8BEN e cláusulas compreendidas e aceitas"
+            : "W-8BEN and clauses understood and accepted"
+          : isPt
             ? "Pendente de aceite"
             : "Pending acceptance",
+      warn:
+        form.acceptedTerms && form.understoodEnglishTerms
+          ? undefined
+          : isPt
+            ? "Marque as duas confirmações na etapa Termos."
+            : "Check both confirmations on the Terms step.",
       targetStep: 5,
     },
   ];
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h3 className="text-sm font-semibold text-white">
-          {locale === "pt"
-            ? "Revisar suas respostas antes de enviar (padrão Check-Answers)"
-            : "Check your answers before submitting (GOV.UK pattern)"}
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-400">
-          {locale === "pt"
-            ? "Você pode corrigir qualquer bloco em 1 clique sem perder o restante do cadastro."
-            : "Edit any section in 1 click without losing the rest of your progress."}
-        </p>
-      </div>
-
-      <dl className="divide-y divide-white/10 rounded-xl border border-white/10 bg-slate-950/50">
+    <div className="flex flex-col gap-4">
+      <dl className="m-0 flex flex-col divide-y divide-[var(--vp-border)] rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)]">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-wrap items-start justify-between gap-2 px-4 py-3.5"
           >
-            <div>
-              <dt className="text-xs font-medium text-slate-400">{row.label}</dt>
-              <dd className="mt-0.5 text-sm text-white">{row.value}</dd>
+            <div className="min-w-[200px] flex-1">
+              <dt className="text-xs font-medium text-[var(--vp-text-faint)]">{row.label}</dt>
+              <dd className="m-0 mt-0.5 text-[13.5px] leading-snug text-[var(--vp-text)]">
+                {row.value}
+              </dd>
+              {row.warn && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--vp-warn)]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{row.warn}</span>
+                </p>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => onJumpStep(row.targetStep)}
-              className="self-start text-xs font-semibold text-emerald-400 hover:text-emerald-300 sm:self-center"
+              onClick={() => onEditFromReview(row.targetStep)}
+              className="text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
             >
-              {locale === "pt" ? "Alterar" : "Change"}
+              {isPt ? "Alterar" : "Change"}
             </button>
           </div>
         ))}
       </dl>
 
-      <button
-        type="button"
-        disabled={busy || !form.acceptedTerms || !form.understoodEnglishTerms}
-        onClick={onSubmit}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-      >
-        <ShieldCheck className="h-4 w-4" />
-        <span>{submitLabel}</span>
-      </button>
+      {submitBlocker && (
+        <p role="alert" className="text-xs text-[var(--vp-warn)]">
+          {submitBlocker}
+        </p>
+      )}
     </div>
   );
 }

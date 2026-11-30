@@ -1,6 +1,6 @@
 "use client";
 
-import { UserCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, UserCheck } from "lucide-react";
 import type { Locale, VerificationSeparation } from "@/domain/onboarding/types";
 import type ptDict from "@/messages/pt.json";
 
@@ -13,63 +13,79 @@ interface Props {
 }
 
 export function TransparencySidebar({ locale, dict, separation }: Props) {
-  return (
-    <aside className="glass-card rounded-2xl p-5 lg:col-span-4">
-      <h3 className="font-display text-sm font-semibold text-white">{dict.autoVsHumanTitle}</h3>
-      <p className="mt-1 text-xs text-slate-400">
-        {locale === "pt"
-          ? "Cada etapa deixa explícito o que o sistema valida sozinho e o que exige responsabilidade humana."
-          : "Every stage clearly separates automated checks from human accountability."}
-      </p>
+  const isPt = locale === "pt";
 
-      <div className="mt-4 space-y-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-          {dict.autoChecks}
+  return (
+    <aside className="flex flex-col gap-5 lg:w-[300px] lg:shrink-0">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-sm font-semibold text-[var(--vp-text)]">
+          {isPt ? "Verificações" : "Checks"}
+        </h3>
+        <p className="text-xs leading-relaxed text-[var(--vp-text-muted)]">
+          {isPt
+            ? "O que o sistema confere sozinho e o que depende de um analista."
+            : "What the system checks on its own and what requires an analyst."}
         </p>
-        {separation.automaticChecks.map((check) => (
-          <div
-            key={check.id}
-            className="rounded-xl border border-white/10 bg-slate-950/60 p-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-100">{check.label[locale]}</span>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  check.passed
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-amber-500/20 text-amber-300"
-                }`}
-              >
-                {check.passed ? "OK" : locale === "pt" ? "Atenção" : "Alert"}
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              {check.detail[locale]}
-            </p>
-          </div>
-        ))}
       </div>
 
-      <div className="mt-5 space-y-2.5 border-t border-white/10 pt-4">
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
-          <UserCheck className="h-3.5 w-3.5" />
-          <span>{dict.humanReview}</span>
-        </p>
-        {separation.humanReviewItems.map((item) => (
-          <div
-            key={item.id}
-            className={`rounded-xl border p-3 ${
-              item.required
-                ? "border-cyan-500/30 bg-cyan-500/[0.06]"
-                : "border-white/10 bg-white/[0.02]"
-            }`}
-          >
-            <p className="text-xs font-semibold text-white">{item.label[locale]}</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-              {item.reason[locale]}
-            </p>
-          </div>
-        ))}
+      {/* Automated Checks */}
+      <div className="flex flex-col gap-2.5">
+        <span className="text-xs font-medium text-[var(--vp-text-faint)]">
+          {dict.autoChecks}
+        </span>
+        <div className="flex flex-col divide-y divide-[var(--vp-border)] border-t border-[var(--vp-border)]">
+          {separation.automaticChecks.map((check) => (
+            <div key={check.id} className="flex items-start gap-2.5 py-2.5">
+              {check.passed ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vp-accent)]" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--vp-warn)]" />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-medium text-[var(--vp-text)]">
+                  {check.label[locale]}
+                </span>
+                <span className="text-xs leading-relaxed text-[var(--vp-text-muted)]">
+                  {check.detail[locale]}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Human Review (PAUSE) */}
+      <div className="flex flex-col gap-2.5">
+        <span className="text-xs font-medium text-[var(--vp-text-faint)]">
+          {dict.humanReview}
+        </span>
+        <div className="flex flex-col divide-y divide-[var(--vp-border)] border-t border-[var(--vp-border)]">
+          {separation.humanReviewItems.map((item) => (
+            <div key={item.id} className="flex items-start gap-2.5 py-2.5">
+              <UserCheck
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{
+                  color: item.required ? "var(--vp-info)" : "var(--vp-text-faint)",
+                }}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[13px] font-medium text-[var(--vp-text)]">
+                    {item.label[locale]}
+                  </span>
+                  {item.required && (
+                    <span className="rounded bg-[var(--vp-info-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--vp-info)]">
+                      {isPt ? "obrigatória" : "required"}
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs leading-relaxed text-[var(--vp-text-muted)]">
+                  {item.reason[locale]}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </aside>
   );

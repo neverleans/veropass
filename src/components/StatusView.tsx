@@ -51,11 +51,24 @@ export function StatusView({
   const docTitleByCategory = (category: DocumentRequirement["category"]) =>
     documentMatrix.find((d) => d.category === category)?.title[locale] ?? category;
 
-  // Build real actionable requests from latest document versions or analyst action_required decision
-  const pendingRequests = activeCase.documents
+  // Build real actionable requests from open analyst resubmission requests and rejected docs
+  const structuredRequests = (activeCase.resubmissionRequests ?? [])
+    .filter((req) => !req.resolved)
+    .map((req) => ({
+      id: req.id,
+      title: docTitleByCategory(req.category),
+      reason: req.reasonLabel[locale],
+      message: req.message,
+    }));
+
+  const rejectedDocRequests = activeCase.documents
     .map((doc) => {
       const latest = doc.versions[doc.versions.length - 1];
       if (!latest || latest.status !== "rejected") return null;
+      const alreadyCovered = (activeCase.resubmissionRequests ?? []).some(
+        (r) => !r.resolved && r.category === doc.category,
+      );
+      if (alreadyCovered) return null;
       return {
         id: doc.documentId,
         title: docTitleByCategory(doc.category),
@@ -65,10 +78,12 @@ export function StatusView({
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
 
-  // If status is action_required due to analyst decision without a rejected doc version, surface latest analyst decision note
+  const pendingRequests = [...structuredRequests, ...rejectedDocRequests];
+
+  // If status is action_required due to analyst decision without a specific doc request, surface latest analyst decision note
   const latestAnalystAction = [...auditLog]
     .reverse()
-    .find((entry) => entry.action === "ANALYST_DECISION_RECORDED");
+    .find((entry) => entry.action.startsWith("HUMAN_DECISION_"));
 
   if (status === "action_required" && pendingRequests.length === 0 && latestAnalystAction) {
     pendingRequests.push({

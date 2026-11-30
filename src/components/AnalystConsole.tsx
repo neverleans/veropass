@@ -12,8 +12,18 @@ import {
   XCircle,
 } from "lucide-react";
 import { VeroPassMark } from "./VeroPassLogo";
-import type { InvestorCase, Locale } from "@/domain/onboarding/types";
-import { RISK_LABELS } from "@/domain/onboarding/labels";
+import type {
+  DocumentCategory,
+  InvestorCase,
+  Locale,
+  ResubmissionReasonCode,
+} from "@/domain/onboarding/types";
+import {
+  CATEGORY_LABELS,
+  RESUBMISSION_DEFAULT_MESSAGES,
+  RESUBMISSION_REASON_LABELS,
+  RISK_LABELS,
+} from "@/domain/onboarding/labels";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
 import type { SyntheticPublicRecord } from "@/domain/compliance-agent/public-sources";
 import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
@@ -32,6 +42,11 @@ interface Props {
     decision: "approved" | "action_required" | "rejected";
     analystName: string;
     justification: string;
+    resubmissionRequest?: {
+      category: DocumentCategory;
+      reasonCode: ResubmissionReasonCode;
+      message: string;
+    };
   }) => Promise<void>;
   onRefreshAgent: () => Promise<void>;
   onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
@@ -66,9 +81,14 @@ export function AnalystConsole({
   const [refreshing, setRefreshing] = useState(false);
   const [activeSource, setActiveSource] = useState<SyntheticPublicRecord | null>(null);
   const [loadingSourceId, setLoadingSourceId] = useState<string | null>(null);
+  const [reqComposerOpen, setReqComposerOpen] = useState(false);
+  const [reqCategory, setReqCategory] = useState<DocumentCategory>("proof_of_address");
+  const [reqReason, setReqReason] = useState<ResubmissionReasonCode>("crop");
+  const [reqCustomMessage, setReqCustomMessage] = useState("");
 
   useEffect(() => {
     setActiveSource(null);
+    setReqComposerOpen(false);
   }, [activeCase.profileId]);
 
   async function handleInspectSource(sourceId: string) {
@@ -108,6 +128,28 @@ export function AnalystConsole({
         analystName: analystName.trim() || "Compliance Analyst",
         justification: justification.trim(),
       });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitStructuredResubmission() {
+    const finalMsg = (reqCustomMessage.trim() || RESUBMISSION_DEFAULT_MESSAGES[reqReason][locale]).trim();
+    if (finalMsg.length < 5) return;
+    setSubmitting(true);
+    try {
+      await onRecordDecision({
+        decision: "action_required",
+        analystName: analystName.trim() || "Compliance Analyst",
+        justification: `${CATEGORY_LABELS[reqCategory][locale]} (${RESUBMISSION_REASON_LABELS[reqReason][locale]}): ${finalMsg}`,
+        resubmissionRequest: {
+          category: reqCategory,
+          reasonCode: reqReason,
+          message: finalMsg,
+        },
+      });
+      setReqComposerOpen(false);
+      setReqCustomMessage("");
     } finally {
       setSubmitting(false);
     }
@@ -379,7 +421,7 @@ export function AnalystConsole({
           <button
             type="button"
             disabled={submitting}
-            onClick={() => void submitDecision("action_required")}
+            onClick={() => setReqComposerOpen((prev) => !prev)}
             className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
           >
             <AlertTriangle className="h-4 w-4" />
@@ -409,6 +451,93 @@ export function AnalystConsole({
             </button>
           )}
         </div>
+
+        {/* Structured Resubmission Request Composer */}
+        {reqComposerOpen && (
+          <div
+            data-testid="resubmission-composer"
+            className="mt-4 flex flex-col gap-3 rounded-xl border border-amber-400/35 bg-amber-500/[0.06] p-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1">
+                <label htmlFor="vp-req-doc" className="text-xs font-medium text-slate-300">
+                  {locale === "pt" ? "Documento" : "Document"}
+                </label>
+                <select
+                  id="vp-req-doc"
+                  value={reqCategory}
+                  onChange={(e) => setReqCategory(e.target.value as DocumentCategory)}
+                  className="h-9 rounded-lg border border-white/15 bg-slate-950/85 px-3 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  {(Object.keys(CATEGORY_LABELS) as DocumentCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {CATEGORY_LABELS[cat][locale]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor="vp-req-reason" className="text-xs font-medium text-slate-300">
+                  {locale === "pt" ? "Motivo" : "Reason"}
+                </label>
+                <select
+                  id="vp-req-reason"
+                  value={reqReason}
+                  onChange={(e) => {
+                    setReqReason(e.target.value as ResubmissionReasonCode);
+                    setReqCustomMessage("");
+                  }}
+                  className="h-9 rounded-lg border border-white/15 bg-slate-950/85 px-3 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  {(Object.keys(RESUBMISSION_REASON_LABELS) as ResubmissionReasonCode[]).map(
+                    (code) => (
+                      <option key={code} value={code}>
+                        {RESUBMISSION_REASON_LABELS[code][locale]}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="vp-req-msg" className="text-xs font-medium text-slate-300">
+                {locale === "pt" ? "Mensagem para o investidor" : "Message to the investor"}
+              </label>
+              <textarea
+                id="vp-req-msg"
+                rows={2}
+                value={reqCustomMessage || RESUBMISSION_DEFAULT_MESSAGES[reqReason][locale]}
+                onChange={(e) => setReqCustomMessage(e.target.value)}
+                className="w-full rounded-lg border border-white/15 bg-slate-950/85 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+              />
+              <span className="text-[11px] text-slate-400">
+                {locale === "pt"
+                  ? "O investidor verá este texto na tela de Acompanhamento e na etapa Documentos."
+                  : "The investor will see this message in Application Status and on the Documents step."}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void submitStructuredResubmission()}
+                className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50"
+              >
+                {locale === "pt" ? "Enviar solicitação" : "Send request"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setReqComposerOpen(false)}
+                className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300 hover:text-white"
+              >
+                {locale === "pt" ? "Cancelar" : "Cancel"}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Immutable SHA-256 Hash-Chained Audit Log */}

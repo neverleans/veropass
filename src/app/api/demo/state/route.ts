@@ -33,8 +33,11 @@ export async function GET(request: Request) {
   const allProfilesSummary = Object.values(session.cases).map((c) => {
     const opinion = session.opinions[c.profileId];
     const latestDocs = c.documents.map((doc) => doc.versions[doc.versions.length - 1]).filter(Boolean);
+    const openRequestsCount = (c.resubmissionRequests ?? []).filter((r) => !r.resolved).length;
     const pendingDocFlag =
-      c.status === "action_required" || latestDocs.some((v) => v.status === "rejected");
+      c.status === "action_required" ||
+      latestDocs.some((v) => v.status === "rejected") ||
+      openRequestsCount > 0;
     const mismatchFlag = latestDocs.some(
       (v) =>
         v.status === "ocr_verified" && v.extractedFields.some((field) => !field.matchesForm),

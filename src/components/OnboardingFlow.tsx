@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Cloud, Mail } from "lucide-react";
 import type {
+  DivergenceExplanationKind,
   DocumentCategory,
   DocumentRequirement,
   InvestorCase,
@@ -13,14 +14,36 @@ import type {
 import { validateInvestorForm } from "@/domain/onboarding/validators";
 import { runBrowserOcr, type BrowserOcrDraftField } from "@/infrastructure/browser-ocr";
 import type ptDict from "@/messages/pt.json";
+import type { AppPageKey } from "./shell/types";
 import { OnboardingStepperHeader } from "./onboarding/OnboardingStepperHeader";
 import { OnboardingStepIdentity } from "./onboarding/OnboardingStepIdentity";
 import { OnboardingStepDocuments, type PendingOcrDraft } from "./onboarding/OnboardingStepDocuments";
 import { OnboardingStepProfileTerms } from "./onboarding/OnboardingStepProfileTerms";
 import { OnboardingStepReview } from "./onboarding/OnboardingStepReview";
 import { TransparencySidebar } from "./onboarding/TransparencySidebar";
+import { DocumentCaptureModal } from "./onboarding/DocumentCaptureModal";
+import { ResumeLaterModal } from "./onboarding/ResumeLaterModal";
 
 type Dict = typeof ptDict;
+
+const STEP_DESCRIPTIONS: Record<Locale, string[]> = {
+  pt: [
+    "Seus dados pessoais, como aparecem no documento oficial.",
+    "Seu endereço define a jurisdição fiscal e é conferido com o comprovante.",
+    "Lemos os arquivos automaticamente no navegador. Você confirma o que foi lido.",
+    "Exigência global de prevenção à lavagem de dinheiro. Leva menos de um minuto.",
+    "Cláusulas originais em inglês, com explicação simples em português ao lado. O texto legal não é alterado.",
+    "Confira tudo antes de enviar. Altere qualquer bloco sem perder o restante.",
+  ],
+  en: [
+    "Your personal details, as they appear on your official ID.",
+    "Your address sets your tax jurisdiction and is cross-checked against your bill.",
+    "We read your files automatically in the browser. You confirm what was extracted.",
+    "Global anti-money-laundering requirement. Takes under a minute.",
+    "Original English clauses with plain-language explanations alongside. Legal text is never altered.",
+    "Check everything before submitting. Edit any section without losing the rest.",
+  ],
+};
 
 interface Props {
   locale: Locale;
@@ -29,10 +52,16 @@ interface Props {
   documentMatrix: DocumentRequirement[];
   legalGlossary: LegalGlossaryTerm[];
   onSaveProgress: (payload: {
-    form: InvestorFormData;
-    currentStep: number;
-    activeUserSeconds: number;
+    form?: InvestorFormData;
+    currentStep?: number;
+    activeUserSeconds?: number;
     submit?: boolean;
+    resumeEmailSentTo?: string;
+    divergenceExplanation?: {
+      kind: DivergenceExplanationKind;
+      note: string;
+      attachmentName?: string;
+    } | null;
   }) => Promise<void>;
   onUploadDocument: (input: {
     category: DocumentCategory;
@@ -44,7 +73,7 @@ interface Props {
     ocrConfidence?: number;
     ocrFields?: BrowserOcrDraftField[];
   }) => Promise<void>;
-  onNavigateTab: (tab: "onboarding" | "vault" | "analyst" | "passport") => void;
+  onNavigatePage: (page: AppPageKey) => void;
 }
 
 export function OnboardingFlow({
@@ -55,8 +84,9 @@ export function OnboardingFlow({
   legalGlossary,
   onSaveProgress,
   onUploadDocument,
-  onNavigateTab,
+  onNavigatePage,
 }: Props) {
+  const isPt = locale === "pt";
   const [step, setStep] = useState<number>(activeCase.currentStep || 1);
   const [form, setForm] = useState<InvestorFormData>(activeCase.form);
   const [activeSeconds, setActiveSeconds] = useState<number>(activeCase.metrics.activeUserSeconds);
@@ -64,6 +94,22 @@ export function OnboardingFlow({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [pendingOcr, setPendingOcr] = useState<PendingOcrDraft | null>(null);
+  const [captureCategory, setCaptureCategory] = useState<DocumentCategory | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [fromReview, setFromReview] = useState(false);
+  const [submittedNow, setSubmittedNow] = useState(false);
+  const [isNarrow, setIsNarrow] = useState(false);
+  const [mobileSub, setMobileSub] = useState(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsNarrow(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     setForm(activeCase.form);
@@ -74,6 +120,11 @@ export function OnboardingFlow({
   useEffect(() => {
     setFeedback(null);
     setPendingOcr(null);
+    setCaptureCategory(null);
+    setCaptureError(null);
+    setFromReview(false);
+    setSubmittedNow(false);
+    setMobileSub(0);
   }, [activeCase.profileId]);
 
   useEffect(() => {
@@ -90,21 +141,70 @@ export function OnboardingFlow({
     return latest?.status === "rejected" ? latest : null;
   }, [activeCase.documents]);
 
-  async function goToStep(nextStep: number) {
+  const hasOpenAnalystRequest = useMemo(
+    () => (activeCase.resubmissionRequests ?? []).some((r) => !r.resolved),
+    [activeCase.resubmissionRequests],
+  );
+
+  const narrowSplitActive = isNarrow && (step === 1 || step === 2) && !fromReview;
+
+  const submitBlocker = useMemo(() => {
+    if (!form.acceptedTerms || !form.understoodEnglishTerms) {
+      return isPt
+        ? "Para enviar, aceite os termos na etapa 5."
+        : "To submit, accept the terms on step 5.";
+    }
+    if (issues.length > 0) {
+      return isPt
+        ? `Há ${issues.length} campo(s) com erro — corrija antes de enviar.`
+        : `There are ${issues.length} field error(s) — fix them before submitting.`;
+    }
+    if (rejectedAddressDoc) {
+      return isPt
+        ? "Reenvie o comprovante de residência antes de enviar."
+        : "Re-upload your proof of address before submitting.";
+    }
+    return null;
+  }, [form.acceptedTerms, form.understoodEnglishTerms, issues.length, rejectedAddressDoc, isPt]);
+
+  async function goToStep(nextStep: number, options?: { fromReviewEdit?: boolean; sub?: number }) {
     setStep(nextStep);
+    setMobileSub(options?.sub ?? 0);
+    setFromReview(Boolean(options?.fromReviewEdit));
+    setSubmittedNow(false);
     setFeedback(null);
     if (issues.length === 0) {
       await onSaveProgress({ form, currentStep: nextStep, activeUserSeconds: activeSeconds });
     }
   }
 
+  async function handleNext() {
+    if (fromReview) {
+      await goToStep(6);
+      return;
+    }
+    if (narrowSplitActive && mobileSub < 2) {
+      setMobileSub((prev) => prev + 1);
+      return;
+    }
+    await goToStep(Math.min(6, step + 1));
+  }
+
+  async function handleBack() {
+    if (narrowSplitActive && mobileSub > 0) {
+      setMobileSub((prev) => prev - 1);
+      return;
+    }
+    if (step > 1) {
+      const prevStep = step - 1;
+      const targetSub = isNarrow && (prevStep === 1 || prevStep === 2) ? 2 : 0;
+      await goToStep(prevStep, { sub: targetSub });
+    }
+  }
+
   async function handleSubmitOnboarding() {
-    if (issues.length > 0) {
-      setFeedback(
-        locale === "pt"
-          ? "Corrija os campos sinalizados antes de enviar."
-          : "Fix the highlighted fields before submitting.",
-      );
+    if (submitBlocker) {
+      setFeedback(submitBlocker);
       return;
     }
     setBusy(true);
@@ -115,11 +215,7 @@ export function OnboardingFlow({
         activeUserSeconds: activeSeconds,
         submit: true,
       });
-      setFeedback(
-        locale === "pt"
-          ? "Cadastro enviado! Prossiga para o Painel do Analista (aba 3) para revisar o Parecer do Agente IA e registrar a decisão humana."
-          : "Onboarding submitted! Continue to the Analyst Console (tab 3) to inspect the AI Risk Opinion and record the human decision.",
-      );
+      setSubmittedNow(true);
     } finally {
       setBusy(false);
     }
@@ -136,7 +232,7 @@ export function OnboardingFlow({
         simulateGoodQuality: true,
       });
       setFeedback(
-        locale === "pt"
+        isPt
           ? "Comprovante v2 aceito pelo OCR! Todos os seus dados anteriores foram mantidos e o histórico v1 → v2 foi preservado no Cofre."
           : "Proof of address v2 accepted by OCR! All previous fields were preserved and v1 → v2 history is logged in the Vault.",
       );
@@ -145,9 +241,9 @@ export function OnboardingFlow({
     }
   }
 
-  async function handleManualFileSelect(category: DocumentCategory, file: File | undefined) {
-    if (!file) return;
+  async function handleManualFileSelect(category: DocumentCategory, file: File) {
     setBusy(true);
+    setCaptureError(null);
     setOcrProgress(5);
     try {
       const result = await runBrowserOcr(
@@ -161,6 +257,7 @@ export function OnboardingFlow({
         },
         (pct) => setOcrProgress(pct),
       );
+      setCaptureCategory(null);
       setPendingOcr({
         category,
         fileName: file.name.startsWith("FICTICIO") ? file.name : `FICTICIO_${file.name}`,
@@ -172,8 +269,35 @@ export function OnboardingFlow({
         rawTextSnippet: result.rawTextSnippet,
         fields: result.fields,
       });
+    } catch {
+      setCaptureError(
+        isPt
+          ? "Não foi possível processar o arquivo selecionado. Tente outro formato (PNG, JPG ou PDF)."
+          : "Could not process the selected file. Try another format (PNG, JPG, or PDF).",
+      );
     } finally {
       setOcrProgress(null);
+      setBusy(false);
+    }
+  }
+
+  async function handleSimulatePhonePhoto(category: DocumentCategory) {
+    setBusy(true);
+    try {
+      await onUploadDocument({
+        category,
+        fileName: `FICTICIO_foto_celular_${category}_${activeCase.code}.jpg`,
+        mimeType: "image/jpeg",
+        sizeBytes: 312_000,
+        simulateGoodQuality: true,
+      });
+      setCaptureCategory(null);
+      setFeedback(
+        isPt
+          ? "Foto enviada pelo celular e validada! Nova versão registrada no histórico do Cofre."
+          : "Phone photo uploaded and verified! New version logged in Vault history.",
+      );
+    } finally {
       setBusy(false);
     }
   }
@@ -198,10 +322,10 @@ export function OnboardingFlow({
       });
       setFeedback(
         isGoodQuality
-          ? locale === "pt"
+          ? isPt
             ? `Leitura OCR (${pendingOcr.engine}) confirmada e salva como nova versão no Cofre!`
             : `OCR extraction (${pendingOcr.engine}) confirmed and saved as a new Vault version!`
-          : locale === "pt"
+          : isPt
             ? "Imagem ilegível/cortada registrada no histórico do Cofre. Seus dados do formulário permanecem preservados."
             : "Illegible/cropped image logged to Vault history. All form fields remain preserved.",
       );
@@ -211,8 +335,35 @@ export function OnboardingFlow({
     }
   }
 
+  async function handleSaveDivergenceExplanation(
+    payload: {
+      kind: DivergenceExplanationKind;
+      note: string;
+      attachmentName?: string;
+    } | null,
+  ) {
+    await onSaveProgress({ divergenceExplanation: payload });
+    if (payload) {
+      setFeedback(
+        isPt
+          ? "Justificativa enviada ao analista e anexada ao parecer de compliance."
+          : "Explanation sent to the analyst and attached to the compliance opinion.",
+      );
+    }
+  }
+
+  async function handleSendResumeLink(email: string) {
+    await onSaveProgress({
+      currentStep: step,
+      activeUserSeconds: activeSeconds,
+      resumeEmailSentTo: email,
+    });
+  }
+
+  const isFirstControl = step <= 1 && (!narrowSplitActive || mobileSub === 0);
+
   return (
-    <div className="animate-focus-in space-y-6">
+    <div className="flex flex-col gap-5">
       <OnboardingStepperHeader
         locale={locale}
         dict={dict}
@@ -220,6 +371,7 @@ export function OnboardingFlow({
         activeSeconds={activeSeconds}
         simulatedReviewWaitSeconds={activeCase.metrics.simulatedReviewWaitSeconds}
         rejectedAddressDoc={rejectedAddressDoc}
+        hasOpenAnalystRequest={hasOpenAnalystRequest}
         busy={busy}
         onSelectStep={(s) => void goToStep(s)}
         onResubmitCleanAddress={() => void handleResubmitCleanAddress()}
@@ -228,114 +380,201 @@ export function OnboardingFlow({
       {feedback && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-[var(--vp-accent-soft)] px-4 py-3 text-[13px] text-[var(--vp-text)]"
         >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-            {feedback}
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--vp-accent)]" />
+            <span>{feedback}</span>
           </span>
           <button
             type="button"
-            onClick={() => onNavigateTab("analyst")}
-            className="rounded-lg bg-emerald-400/20 px-3 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/30"
+            onClick={() => onNavigatePage("analyst")}
+            className="text-xs font-semibold text-[var(--vp-accent-text)] hover:underline"
           >
-            {locale === "pt" ? "Abrir Painel do Analista →" : "Open Analyst Console →"}
+            {isPt ? "Abrir Análise do caso →" : "Open Case review →"}
           </button>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="glass-card rounded-2xl p-6 lg:col-span-8">
-          {(step === 1 || step === 2) && (
-            <OnboardingStepIdentity
-              step={step}
-              locale={locale}
-              whyNeededLabel={dict.whyNeeded}
-              form={form}
-              issues={issues}
-              onChangeForm={setForm}
-            />
-          )}
-
-          {step === 3 && (
-            <OnboardingStepDocuments
-              locale={locale}
-              activeCase={activeCase}
-              fullName={form.fullName}
-              documentMatrix={documentMatrix}
-              busy={busy}
-              ocrProgress={ocrProgress}
-              pendingOcr={pendingOcr}
-              onManualFileSelect={(cat, file) => void handleManualFileSelect(cat, file)}
-              onUpdatePendingField={(idx, value) =>
-                setPendingOcr((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        fields: prev.fields.map((f, i) => (i === idx ? { ...f, value } : f)),
-                      }
-                    : null,
-                )
-              }
-              onConfirmPendingOcr={() => void handleConfirmPendingOcr()}
-              onCancelPendingOcr={() => setPendingOcr(null)}
-              onResubmitCleanAddress={() => void handleResubmitCleanAddress()}
-            />
-          )}
-
-          {(step === 4 || step === 5) && (
-            <OnboardingStepProfileTerms
-              step={step}
-              locale={locale}
-              whyNeededLabel={dict.whyNeeded}
-              form={form}
-              legalGlossary={legalGlossary}
-              onChangeForm={setForm}
-            />
-          )}
-
-          {step === 6 && (
-            <OnboardingStepReview
-              locale={locale}
-              activeCase={activeCase}
-              form={form}
-              busy={busy}
-              submitLabel={dict.saveAndSubmit}
-              onJumpStep={(s) => void goToStep(s)}
-              onSubmit={() => void handleSubmitOnboarding()}
-            />
-          )}
-
-          <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
-            <button
-              type="button"
-              disabled={step <= 1}
-              onClick={() => void goToStep(step - 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-35"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{dict.previous}</span>
-            </button>
-
-            {step < 6 && (
-              <button
-                type="button"
-                onClick={() => void goToStep(step + 1)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-300"
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        {/* Main Step Card */}
+        <section className="vp-card flex min-w-0 flex-1 flex-col">
+          <div className="px-6 pt-6 sm:px-7">
+            <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--vp-text)]">
+              {step}. {dict.steps[step - 1]}
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
+              {STEP_DESCRIPTIONS[locale][step - 1]}
+            </p>
+            {narrowSplitActive && (
+              <p
+                aria-live="polite"
+                className="mt-2 font-mono text-xs text-[var(--vp-text-faint)]"
               >
-                <span>{dict.next}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+                {isPt ? `Campo ${mobileSub + 1} de 3` : `Field ${mobileSub + 1} of 3`}
+              </p>
             )}
           </div>
-        </div>
 
+          <div className="px-6 pb-7 pt-5 sm:px-7">
+            {(step === 1 || step === 2) && (
+              <OnboardingStepIdentity
+                step={step}
+                locale={locale}
+                whyNeededLabel={dict.whyNeeded}
+                form={form}
+                issues={issues}
+                mobileSubGroup={narrowSplitActive ? mobileSub : null}
+                onChangeForm={setForm}
+              />
+            )}
+
+            {step === 3 && (
+              <OnboardingStepDocuments
+                locale={locale}
+                activeCase={activeCase}
+                fullName={form.fullName}
+                documentMatrix={documentMatrix}
+                busy={busy}
+                ocrProgress={ocrProgress}
+                pendingOcr={pendingOcr}
+                onOpenCaptureModal={(cat) => {
+                  setCaptureError(null);
+                  setCaptureCategory(cat);
+                }}
+                onUpdatePendingField={(idx, value) =>
+                  setPendingOcr((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          fields: prev.fields.map((f, i) => (i === idx ? { ...f, value } : f)),
+                        }
+                      : null,
+                  )
+                }
+                onConfirmPendingOcr={() => void handleConfirmPendingOcr()}
+                onCancelPendingOcr={() => setPendingOcr(null)}
+                onResubmitCleanAddress={() => void handleResubmitCleanAddress()}
+                onSaveDivergenceExplanation={handleSaveDivergenceExplanation}
+                onJumpToAddressStep={() => void goToStep(2)}
+              />
+            )}
+
+            {(step === 4 || step === 5) && (
+              <OnboardingStepProfileTerms
+                step={step}
+                locale={locale}
+                whyNeededLabel={dict.whyNeeded}
+                form={form}
+                legalGlossary={legalGlossary}
+                onChangeForm={setForm}
+              />
+            )}
+
+            {step === 6 && (
+              <OnboardingStepReview
+                locale={locale}
+                activeCase={activeCase}
+                form={form}
+                submittedNow={submittedNow}
+                submitBlocker={submitBlocker}
+                onEditFromReview={(target) => void goToStep(target, { fromReviewEdit: true })}
+                onNavigatePage={onNavigatePage}
+              />
+            )}
+          </div>
+
+          {/* Step Footer Bar */}
+          {!(step === 6 && submittedNow) && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-[var(--vp-border)] px-6 py-3.5 sm:px-7">
+              <button
+                type="button"
+                disabled={isFirstControl}
+                onClick={() => void handleBack()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.04)] disabled:cursor-default disabled:opacity-40"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{dict.previous}</span>
+              </button>
+
+              <span className="hidden items-center gap-1.5 text-xs text-[var(--vp-text-faint)] sm:inline-flex">
+                <Cloud className="h-3.5 w-3.5" />
+                <span>{isPt ? "Salvo automaticamente" : "Saved automatically"}</span>
+              </span>
+
+              <button
+                type="button"
+                data-testid="open-resume-later"
+                onClick={() => setResumeOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--vp-text-muted)] transition hover:text-[var(--vp-text)]"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>{isPt ? "Continuar depois" : "Finish later"}</span>
+              </button>
+
+              <div className="flex-1" />
+
+              {fromReview ? (
+                <button
+                  type="button"
+                  onClick={() => void handleNext()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)]"
+                >
+                  <span>{isPt ? "Salvar e voltar à revisão" : "Save and return to review"}</span>
+                </button>
+              ) : step < 6 ? (
+                <button
+                  type="button"
+                  onClick={() => void handleNext()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)]"
+                >
+                  <span>{dict.next}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || Boolean(submitBlocker)}
+                  onClick={() => void handleSubmitOnboarding()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>{isPt ? "Enviar para análise" : "Submit for review"}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Right Transparency Checks Rail */}
         <TransparencySidebar
           locale={locale}
           dict={dict}
           separation={activeCase.verificationSeparation}
         />
       </div>
+
+      {/* Document Capture Modal (File + Real Tesseract.js OCR + Phone QR Demo) */}
+      <DocumentCaptureModal
+        open={captureCategory !== null}
+        category={captureCategory}
+        locale={locale}
+        busy={busy}
+        ocrProgress={ocrProgress}
+        lastError={captureError}
+        onClose={() => setCaptureCategory(null)}
+        onPickFile={(cat, file) => void handleManualFileSelect(cat, file)}
+        onSimulatePhonePhoto={(cat) => void handleSimulatePhonePhoto(cat)}
+      />
+
+      {/* Finish Later / Resume Link Modal */}
+      <ResumeLaterModal
+        open={resumeOpen}
+        locale={locale}
+        defaultEmail={form.email}
+        currentStep={step}
+        onClose={() => setResumeOpen(false)}
+        onSendResumeLink={handleSendResumeLink}
+      />
     </div>
   );
 }

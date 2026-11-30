@@ -131,6 +131,28 @@ export interface OnboardingMetrics {
   completedAt?: string;
 }
 
+export type DivergenceExplanationKind = "two_residences" | "moved_recently";
+
+export interface DivergenceExplanation {
+  kind: DivergenceExplanationKind;
+  note: string;
+  attachmentName?: string;
+  submittedAt: string;
+}
+
+export type ResubmissionReasonCode = "crop" | "blur" | "expired" | "mismatch" | "other";
+
+export interface AnalystResubmissionRequest {
+  id: string;
+  category: DocumentCategory;
+  reasonCode: ResubmissionReasonCode;
+  reasonLabel: Record<Locale, string>;
+  message: string;
+  requestedBy: string;
+  requestedAt: string;
+  resolved: boolean;
+}
+
 export interface InvestorCase {
   profileId: string;
   code: "TESTE-001" | "TESTE-002" | "TESTE-003";
@@ -143,4 +165,6 @@ export interface InvestorCase {
   documents: VaultDocument[];
   metrics: OnboardingMetrics;
   verificationSeparation: VerificationSeparation;
+  divergenceExplanation?: DivergenceExplanation | null;
+  resubmissionRequests?: AnalystResubmissionRequest[];
 }
