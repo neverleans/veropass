@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { DOCUMENT_MATRIX, INTERNATIONAL_LEGAL_GLOSSARY } from "@/domain/onboarding/synthetic-profiles";
 import { authorizeProfileAccess, buildVaultChecklist } from "@/domain/vault/vault-service";
 import { verifyAuditChain } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession } from "@/infrastructure/demo-store";
+import {
+  attachSessionStateHeader,
+  getOrCreateDemoSession,
+} from "@/infrastructure/demo-store";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 export async function GET(request: Request) {
@@ -17,7 +20,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const session = getOrCreateDemoSession(resolved.sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -72,16 +75,19 @@ export async function GET(request: Request) {
     };
   });
 
-  return NextResponse.json({
-    sessionId: session.sessionId,
-    activeCase: investorCase,
-    checklist: buildVaultChecklist(investorCase.documents),
-    opinion: session.opinions[profileId],
-    credential: session.credentials[profileId] ?? null,
-    auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-    auditChainVerification: verifyAuditChain(session.auditLog),
-    allProfiles: allProfilesSummary,
-    documentMatrix: DOCUMENT_MATRIX,
-    legalGlossary: INTERNATIONAL_LEGAL_GLOSSARY,
-  });
+  return attachSessionStateHeader(
+    NextResponse.json({
+      sessionId: session.sessionId,
+      activeCase: investorCase,
+      checklist: buildVaultChecklist(investorCase.documents),
+      opinion: session.opinions[profileId],
+      credential: session.credentials[profileId] ?? null,
+      auditLog: session.auditLog.filter((e) => e.profileId === profileId),
+      auditChainVerification: verifyAuditChain(session.auditLog),
+      allProfiles: allProfilesSummary,
+      documentMatrix: DOCUMENT_MATRIX,
+      legalGlossary: INTERNATIONAL_LEGAL_GLOSSARY,
+    }),
+    session,
+  );
 }

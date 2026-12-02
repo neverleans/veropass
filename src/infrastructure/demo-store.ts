@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { NextResponse } from "next/server";
 import {
   computeVerificationSeparation,
   createSyntheticCases,
@@ -9,6 +10,11 @@ import type { InvestorCase } from "@/domain/onboarding/types";
 import { runComplianceOpinionAgent, type ComplianceOpinion } from "@/domain/compliance-agent/agent";
 import { appendAuditEntry, type AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type { IssuedSdJwtCredential } from "@/domain/credentials/sd-jwt";
+import {
+  deserializeSignedSessionState,
+  serializeSignedSessionState,
+  SERVERLESS_STATE_HEADER,
+} from "./serverless-state";
 
 export interface DemoSessionState {
   sessionId: string;
@@ -47,6 +53,36 @@ function readSnapshot(sessionId: string): DemoSessionState | null {
   }
 }
 
+function latestMutationTimestamp(session: DemoSessionState): number {
+  let maxTs = Date.parse(session.createdAt) || 0;
+  for (const c of Object.values(session.cases)) {
+    const t = Date.parse(c.metrics.lastSavedAt) || 0;
+    if (t > maxTs) maxTs = t;
+  }
+  const lastAudit = session.auditLog[session.auditLog.length - 1];
+  if (lastAudit) {
+    const t = Date.parse(lastAudit.timestamp) || 0;
+    if (t > maxTs) maxTs = t;
+  }
+  return maxTs;
+}
+
+function isIncomingNewerOrEqual(
+  incoming: DemoSessionState,
+  existing: DemoSessionState,
+): boolean {
+  const inCreated = Date.parse(incoming.createdAt) || 0;
+  const exCreated = Date.parse(existing.createdAt) || 0;
+  if (inCreated > exCreated) return true;
+  if (inCreated < exCreated) return false;
+
+  const inTs = latestMutationTimestamp(incoming);
+  const exTs = latestMutationTimestamp(existing);
+  if (inTs !== exTs) return inTs > exTs;
+
+  return incoming.auditLog.length >= existing.auditLog.length;
+}
+
 export function persistDemoSession(session: DemoSessionState): void {
   sessions.set(session.sessionId, session);
   try {
@@ -55,6 +91,17 @@ export function persistDemoSession(session: DemoSessionState): void {
   } catch {
     // Fallback gracefully to in-memory Map if filesystem is read-only
   }
+}
+
+export function attachSessionStateHeader<T extends NextResponse>(
+  response: T,
+  session: DemoSessionState,
+): T {
+  const signed = serializeSignedSessionState(session);
+  if (signed) {
+    response.headers.set(SERVERLESS_STATE_HEADER, signed);
+  }
+  return response;
 }
 
 function createFreshSession(sessionId: string): DemoSessionState {
@@ -109,28 +156,48 @@ function createFreshSession(sessionId: string): DemoSessionState {
   return fresh;
 }
 
-export function getOrCreateDemoSession(sessionId: string): DemoSessionState {
+export function getOrCreateDemoSession(
+  sessionId: string,
+  headers?: Headers,
+): DemoSessionState {
   const cleanId = (sessionId || "default").slice(0, 64);
-  const mem = sessions.get(cleanId);
-  if (mem) return mem;
+  const signedIncoming = deserializeSignedSessionState(
+    headers?.get(SERVERLESS_STATE_HEADER),
+    cleanId,
+  );
 
-  const fromDisk = readSnapshot(cleanId);
-  if (fromDisk) {
-    sessions.set(cleanId, fromDisk);
-    return fromDisk;
+  const local = sessions.get(cleanId) ?? readSnapshot(cleanId);
+
+  if (signedIncoming) {
+    if (!local || isIncomingNewerOrEqual(signedIncoming, local)) {
+      sessions.set(cleanId, signedIncoming);
+      return signedIncoming;
+    }
+  }
+
+  if (local) {
+    sessions.set(cleanId, local);
+    return local;
   }
 
   return createFreshSession(cleanId);
 }
 
-export function resetDemoSession(sessionId: string): DemoSessionState {
+/** Evicts local memory + /tmp snapshot (used by serverless cold-start tests). */
+export function evictLocalSessionCache(sessionId: string): void {
   const cleanId = (sessionId || "default").slice(0, 64);
+  sessions.delete(cleanId);
   try {
     const file = safeFilePath(cleanId);
     if (fs.existsSync(file)) fs.unlinkSync(file);
   } catch {
     // Ignore
   }
+}
+
+export function resetDemoSession(sessionId: string): DemoSessionState {
+  const cleanId = (sessionId || "default").slice(0, 64);
+  evictLocalSessionCache(cleanId);
   return createFreshSession(cleanId);
 }
 

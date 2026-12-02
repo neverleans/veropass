@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { authorizeProfileAccess, buildVaultChecklist } from "@/domain/vault/vault-service";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import {
+  attachSessionStateHeader,
+  getOrCreateDemoSession,
+  persistDemoSession,
+} from "@/infrastructure/demo-store";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 /**
@@ -15,7 +19,7 @@ export async function GET(
 ) {
   const { profileId } = await context.params;
   const resolved = resolveAuthenticatedActor(request.headers);
-  const session = getOrCreateDemoSession(resolved.sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
 
   if (!resolved.authenticated || !resolved.actor) {
     session.auditLog = appendAuditEntry(session.auditLog, {
@@ -29,15 +33,18 @@ export async function GET(
       },
     });
     persistDemoSession(session);
-    return NextResponse.json(
-      {
-        allowed: false,
-        status: 401,
-        code: resolved.authErrorCode,
-        reason: resolved.authErrorReason,
-        attemptedTarget: profileId,
-      },
-      { status: 401 },
+    return attachSessionStateHeader(
+      NextResponse.json(
+        {
+          allowed: false,
+          status: 401,
+          code: resolved.authErrorCode,
+          reason: resolved.authErrorReason,
+          attemptedTarget: profileId,
+        },
+        { status: 401 },
+      ),
+      session,
     );
   }
 
@@ -51,20 +58,23 @@ export async function GET(
       summary: auth.reason,
     });
     persistDemoSession(session);
-    return NextResponse.json(
-      {
-        allowed: false,
-        status: 403,
-        code: auth.code,
-        reason: auth.reason,
-        attemptedTarget: profileId,
-        verifiedActorSession: {
-          role: resolved.actor.role,
-          profileId: resolved.actor.profileId ?? null,
-          signatureVerified: "HMAC-SHA256",
+    return attachSessionStateHeader(
+      NextResponse.json(
+        {
+          allowed: false,
+          status: 403,
+          code: auth.code,
+          reason: auth.reason,
+          attemptedTarget: profileId,
+          verifiedActorSession: {
+            role: resolved.actor.role,
+            profileId: resolved.actor.profileId ?? null,
+            signatureVerified: "HMAC-SHA256",
+          },
         },
-      },
-      { status: 403 },
+        { status: 403 },
+      ),
+      session,
     );
   }
 

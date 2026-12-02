@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
-import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import {
+  attachSessionStateHeader,
+  getOrCreateDemoSession,
+  persistDemoSession,
+} from "@/infrastructure/demo-store";
 import {
   getConfiguredLlmProvider,
   maybeEnrichComplianceOpinion,
@@ -28,7 +32,7 @@ export async function POST(
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(resolved.sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -54,10 +58,13 @@ export async function POST(
   });
   persistDemoSession(session);
 
-  return NextResponse.json({
-    opinion: enriched,
-    llmProviderConfigured: getConfiguredLlmProvider(),
-    auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-    auditChainVerification: verifyAuditChain(session.auditLog),
-  });
+  return attachSessionStateHeader(
+    NextResponse.json({
+      opinion: enriched,
+      llmProviderConfigured: getConfiguredLlmProvider(),
+      auditLog: session.auditLog.filter((e) => e.profileId === profileId),
+      auditChainVerification: verifyAuditChain(session.auditLog),
+    }),
+    session,
+  );
 }

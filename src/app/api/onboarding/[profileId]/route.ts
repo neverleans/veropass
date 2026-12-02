@@ -4,6 +4,7 @@ import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { validateInvestorForm } from "@/domain/onboarding/validators";
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
 import {
+  attachSessionStateHeader,
   getOrCreateDemoSession,
   persistDemoSession,
   refreshCaseDerivedState,
@@ -63,7 +64,7 @@ export async function PATCH(
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(resolved.sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -158,8 +159,11 @@ export async function PATCH(
   refreshCaseDerivedState(session, profileId);
   persistDemoSession(session);
 
-  return NextResponse.json({
-    activeCase: investorCase,
-    opinion: session.opinions[profileId],
-  });
+  return attachSessionStateHeader(
+    NextResponse.json({
+      activeCase: investorCase,
+      opinion: session.opinions[profileId],
+    }),
+    session,
+  );
 }

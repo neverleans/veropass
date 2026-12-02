@@ -4,7 +4,11 @@ import { authorizeProfileAccess } from "@/domain/vault/vault-service";
 import { CATEGORY_LABELS, RESUBMISSION_REASON_LABELS } from "@/domain/onboarding/labels";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
 import { issueSdJwtCredential } from "@/domain/credentials/sd-jwt";
-import { getOrCreateDemoSession, persistDemoSession } from "@/infrastructure/demo-store";
+import {
+  attachSessionStateHeader,
+  getOrCreateDemoSession,
+  persistDemoSession,
+} from "@/infrastructure/demo-store";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 const DecisionSchema = z.object({
@@ -39,7 +43,7 @@ export async function POST(
     return NextResponse.json({ code: auth.code, error: auth.reason }, { status: auth.status });
   }
 
-  const session = getOrCreateDemoSession(resolved.sessionId);
+  const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
   const investorCase = session.cases[profileId];
   const opinion = session.opinions[profileId];
   if (!investorCase || !opinion) {
@@ -141,11 +145,14 @@ export async function POST(
 
   persistDemoSession(session);
 
-  return NextResponse.json({
-    activeCase: investorCase,
-    opinion,
-    credential: session.credentials[profileId] ?? null,
-    auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-    auditChainVerification: verifyAuditChain(session.auditLog),
-  });
+  return attachSessionStateHeader(
+    NextResponse.json({
+      activeCase: investorCase,
+      opinion,
+      credential: session.credentials[profileId] ?? null,
+      auditLog: session.auditLog.filter((e) => e.profileId === profileId),
+      auditChainVerification: verifyAuditChain(session.auditLog),
+    }),
+    session,
+  );
 }
