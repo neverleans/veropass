@@ -352,12 +352,12 @@ export function OnboardingStepDocuments({
                     >
                       <span className="text-[var(--vp-text-faint)]">{f.label[locale]}</span>
                       <span
-                        className="truncate font-medium"
+                        className="break-words text-right font-medium"
                         style={{
                           color: f.matchesForm ? "var(--vp-text-secondary)" : "var(--vp-warn)",
                         }}
                       >
-                        {f.value}
+                        {f.valueLocalized?.[locale] ?? f.value}
                       </span>
                     </div>
                   ))}

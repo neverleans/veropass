@@ -4,6 +4,7 @@ import { AlertTriangle, Check, ArrowRight } from "lucide-react";
 import type { InvestorCase, InvestorFormData, Locale } from "@/domain/onboarding/types";
 import {
   CATEGORY_LABELS,
+  formatCountryForLocale,
   INCOME_BAND_LABELS,
   SOURCE_OF_FUNDS_LABELS,
 } from "@/domain/onboarding/labels";
@@ -87,7 +88,7 @@ export function OnboardingStepReview({
     },
     {
       label: isPt ? "Endereço fiscal" : "Tax address",
-      value: `${form.street}, ${form.city}/${form.state} · ${form.cep} · ${form.taxResidencyCountry}`,
+      value: `${form.street}, ${form.city}/${form.state} · ${form.cep} · ${formatCountryForLocale(form.taxResidencyCountry, locale)}`,
       targetStep: 2,
     },
     {

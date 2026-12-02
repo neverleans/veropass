@@ -9,11 +9,13 @@ import {
   ExternalLink,
   EyeOff,
   Fingerprint,
+  ShieldOff,
 } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import { MultiCounterpartySimulator } from "./MultiCounterpartySimulator";
 import type { OnChainRegistryStatus } from "@/infrastructure/onchain-anchor";
 import type { MultiCounterpartyBundle } from "@/domain/credentials/counterparties";
+import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type { InvestorCase, Locale } from "@/domain/onboarding/types";
 import type {
   IssuedSdJwtCredential,
@@ -29,6 +31,7 @@ interface Props {
   dict: Dict;
   activeCase: InvestorCase;
   credential: IssuedSdJwtCredential | null;
+  auditLog?: AuditLogEntry[];
   onVerifySelective: (selectedClaims: SelectableClaimKey[]) => Promise<{
     presentation: string;
     verification: SdJwtVerificationResult;
@@ -61,6 +64,7 @@ export function ZeroPiiPassport({
   dict,
   activeCase,
   credential,
+  auditLog = [],
   onVerifySelective,
   onShareMultiCounterparty,
   onNavigateTab,
@@ -114,18 +118,55 @@ export function ZeroPiiPassport({
   }
 
   if (!credential) {
+    const revocationEntry = [...auditLog]
+      .reverse()
+      .find((entry) => entry.action === "SD_JWT_CREDENTIAL_REVOKED");
+    const isRejected = activeCase.status === "rejected";
+    const isRevokedOrRejected = Boolean(revocationEntry) || isRejected;
+
     return (
-      <section className="vp-card flex flex-col items-center gap-3 px-6 py-14 text-center">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[rgba(var(--vp-ink-rgb),0.04)] text-[var(--vp-text-muted)]">
-          <Fingerprint className="h-5 w-5" />
+      <section
+        data-testid={isRevokedOrRejected ? "passport-revoked-state" : "passport-pending-state"}
+        className="vp-card flex flex-col items-center gap-3 px-6 py-14 text-center"
+      >
+        <span
+          className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+            isRevokedOrRejected
+              ? "bg-[var(--vp-danger-soft)] text-[var(--vp-danger)]"
+              : "bg-[rgba(var(--vp-ink-rgb),0.04)] text-[var(--vp-text-muted)]"
+          }`}
+        >
+          {isRevokedOrRejected ? (
+            <ShieldOff className="h-5 w-5" />
+          ) : (
+            <Fingerprint className="h-5 w-5" />
+          )}
         </span>
         <h2 className="text-base font-semibold text-[var(--vp-text)]">
-          {isPt ? "Passaporte ainda não emitido" : "Passport not issued yet"}
+          {revocationEntry
+            ? isPt
+              ? "Passaporte revogado pelo analista"
+              : "Passport revoked by analyst"
+            : isRejected
+              ? isPt
+                ? "Cadastro recusado · passaporte indisponível"
+                : "Application rejected · passport unavailable"
+              : isPt
+                ? "Passaporte ainda não emitido"
+                : "Passport not issued yet"}
         </h2>
         <p className="max-w-md text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
-          {isPt
-            ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida depois da aprovação de um analista humano (princípio PAUSE).`
-            : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued only after approval by a human analyst (PAUSE principle).`}
+          {revocationEntry
+            ? isPt
+              ? `${revocationEntry.summary.pt} Verificações subsequentes são bloqueadas (HTTP 409) e refletidas em EligibilityRegistry.revokeEligibility().`
+              : `${revocationEntry.summary.en} Subsequent verifications are blocked (HTTP 409) and mirrored by EligibilityRegistry.revokeEligibility().`
+            : isRejected
+              ? isPt
+                ? `O cadastro de ${activeCase.code} foi recusado na revisão humana (PAUSE). Nenhuma credencial SD-JWT ativa está emitida.`
+                : `${activeCase.code}'s application was rejected during human compliance review (PAUSE). No active SD-JWT credential is issued.`
+              : isPt
+                ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida depois da aprovação de um analista humano (princípio PAUSE).`
+                : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued only after approval by a human analyst (PAUSE principle).`}
         </p>
         <button
           type="button"

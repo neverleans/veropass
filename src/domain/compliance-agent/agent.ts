@@ -11,6 +11,7 @@ export interface AgentTraceStep {
   agentName: string;
   tool: string;
   sourceLabel: string;
+  sourceLabelLocalized?: Record<Locale, string>;
   syntheticBadge: "FICTÍCIO";
   durationMs: number;
   outcome: "clear" | "warning" | "alert";
@@ -21,6 +22,7 @@ export interface AgentEvidence {
   id: string;
   sourceId: string;
   sourceName: string;
+  sourceNameLocalized?: Record<Locale, string>;
   sourceUrl: string;
   syntheticBadge: "FICTÍCIO";
   severity: "info" | "warning" | "high";
@@ -81,6 +83,10 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       agentName: "DocumentCrossCheckAgent",
       tool: "vault.crossCheckDocuments",
       sourceLabel: "VeroPass Document Vault (OCR + Form)",
+      sourceLabelLocalized: {
+        pt: "Cofre VeroPass (OCR + Ficha cadastral)",
+        en: "VeroPass Document Vault (OCR + Form)",
+      },
       syntheticBadge: "FICTÍCIO",
       durationMs: 135,
       outcome: addressRejected || addressDivergent ? "alert" : "clear",
@@ -102,6 +108,10 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       agentName: "SanctionsPepAgent",
       tool: "publicSources.screenSanctionsAndPep",
       sourceLabel: "Base Pública Sanções & PEP (OFAC/UN/COAF Simulado)",
+      sourceLabelLocalized: {
+        pt: "Base Pública Sanções & PEP (OFAC/ONU/COAF Simulado)",
+        en: "Public Sanctions & PEP Registry (Simulated OFAC/UN/COAF)",
+      },
       syntheticBadge: "FICTÍCIO",
       durationMs: 265,
       outcome: hasPepAlert ? "alert" : "clear",
@@ -125,6 +135,10 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       agentName: "CorporateRegistryAgent",
       tool: "publicSources.queryCorporateOpenData",
       sourceLabel: "Dados Abertos Societários (QSA Simulado)",
+      sourceLabelLocalized: {
+        pt: "Dados Abertos Societários (QSA Simulado)",
+        en: "Corporate Open Data Registry (Simulated QSA)",
+      },
       syntheticBadge: "FICTÍCIO",
       durationMs: 205,
       outcome:
@@ -149,6 +163,10 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       agentName: "AdverseMediaAgent",
       tool: "publicSources.scanAdverseMedia",
       sourceLabel: "Monitoramento de Mídia Adversa Global (Simulado)",
+      sourceLabelLocalized: {
+        pt: "Monitoramento de Mídia Adversa Global (Simulado)",
+        en: "Global Adverse Media Monitoring (Simulated)",
+      },
       syntheticBadge: "FICTÍCIO",
       durationMs: 245,
       outcome: mediaHits.length > 0 ? "warning" : "clear",
@@ -179,6 +197,10 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       id: "ev-investor-explanation",
       sourceId: "screening-limpo",
       sourceName: "Justificativa do investidor (Cofre)",
+      sourceNameLocalized: {
+        pt: "Justificativa do investidor (Cofre)",
+        en: "Investor explanation (Vault)",
+      },
       sourceUrl: "/api/sources/screening-limpo",
       syntheticBadge: "FICTÍCIO",
       severity: "info",
@@ -194,6 +216,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       id: `ev-${rec.id}`,
       sourceId: rec.id,
       sourceName: rec.sourceName.pt,
+      sourceNameLocalized: rec.sourceName,
       sourceUrl: `/api/sources/${rec.id}`,
       syntheticBadge: "FICTÍCIO",
       severity: rec.severity,
@@ -207,6 +230,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       id: "ev-ocr-rejected",
       sourceId: ocrRec.id,
       sourceName: ocrRec.sourceName.pt,
+      sourceNameLocalized: ocrRec.sourceName,
       sourceUrl: `/api/sources/${ocrRec.id}`,
       syntheticBadge: "FICTÍCIO",
       severity: "warning",
@@ -223,6 +247,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       id: "ev-screening-clear",
       sourceId: cleanRec.id,
       sourceName: cleanRec.sourceName.pt,
+      sourceNameLocalized: cleanRec.sourceName,
       sourceUrl: `/api/sources/${cleanRec.id}`,
       syntheticBadge: "FICTÍCIO",
       severity: "info",
@@ -263,7 +288,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
 
   uncertainties.push({
     pt: "As consultas utilizam exclusivamente bases públicas sintéticas (FICTÍCIO) — este protótipo não substitui auditoria regulatória ou consulta real em birôs/OFAC.",
-    en: "Checks use exclusively synthetic public datasets (FICTÍCIO) — this prototype does not replace regulated OFAC or credit bureau screening.",
+    en: "Checks use exclusively synthetic public datasets (SYNTHETIC) — this prototype does not replace regulated OFAC or credit bureau screening.",
   });
   uncertainties.push({
     pt: "Titularidade real do e-mail e prova biométrica de vida (liveness) não são executadas neste ambiente público de demonstração.",
@@ -274,7 +299,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
     suggestedRisk === "high"
       ? {
           pt: `Parecer preliminar de RISCO ALTO para ${form.fullName} (aporte ${formattedUsdPt}): detectado alerta em screening PEP/mídia ou divergência crítica com valor elevado. Recomendação: diligência reforçada e decisão obrigatoriamente humana.`,
-          en: `Preliminary HIGH RISK opinion for ${form.fullName} (deposit ${formattedUsdEn}): PEP/media alert or high-value divergence detected. Recommendation: enhanced due diligence and mandatory human decision.`,
+          en: `Preliminary HIGH RISK opinion for ${form.fullName} (deposit ${formattedUsdEn}): PEP/media alert or high-value mismatch detected. Recommendation: enhanced due diligence and mandatory human decision.`,
         }
       : suggestedRisk === "medium"
         ? {
@@ -300,7 +325,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
     uncertainties,
     pauseDisclaimer: {
       pt: "Framework PAUSE (Human-in-the-Loop): este parecer foi orquestrado por 4 subagentes sobre bases FICTÍCIAS. A aprovação, pendência ou recusa legal é sempre responsabilidade exclusiva de um analista humano.",
-      en: "PAUSE Framework (Human-in-the-Loop): this opinion was orchestrated by 4 specialist sub-agents over FICTÍCIO sources. Legal approval, hold, or rejection is always solely owned by a human analyst.",
+      en: "PAUSE Framework (Human-in-the-Loop): this opinion was orchestrated by 4 specialist sub-agents over SYNTHETIC sources. Legal approval, hold, or rejection is always solely owned by a human analyst.",
     },
   };
 }

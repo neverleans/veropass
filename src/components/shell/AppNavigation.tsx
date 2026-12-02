@@ -114,6 +114,10 @@ export function AppNavigation({
     items[nextIndex]?.focus();
   };
 
+  const openQueueCount = profiles.filter(
+    (p) => p.status !== "approved" && p.status !== "rejected",
+  ).length;
+
   const navGroups: Array<{
     title: string;
     items: Array<{
@@ -144,7 +148,7 @@ export function AppNavigation({
           key: "queue",
           label: dict.nav.queue,
           icon: Inbox,
-          badgeCount: profiles.length || 3,
+          badgeCount: profiles.length > 0 ? openQueueCount : 3,
         },
         { key: "analyst", label: dict.nav.analyst, icon: Bot },
         { key: "vault", label: dict.nav.vault, icon: FolderLock },
@@ -446,36 +450,42 @@ export function AppNavigation({
           </button>
         </div>
 
-        <nav
-          aria-label="VeroPass mobile navigation"
-          className="vp-no-scrollbar flex gap-1 overflow-x-auto px-3 pb-2"
-        >
-          {flatItems.map(({ key, label, icon: Icon, alertDot }) => {
-            const active = activePage === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onSelectPage(key)}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
-                  active
-                    ? "bg-[rgba(var(--vp-ink-rgb),0.08)] text-[var(--vp-text)]"
-                    : "text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{label}</span>
-                {alertDot && (
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--vp-warn)]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="relative">
+          <nav
+            aria-label="VeroPass mobile navigation"
+            className="vp-no-scrollbar flex gap-1 overflow-x-auto px-3 pb-2 pr-8"
+          >
+            {flatItems.map(({ key, label, icon: Icon, alertDot }) => {
+              const active = activePage === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onSelectPage(key)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-[rgba(var(--vp-ink-rgb),0.08)] text-[var(--vp-text)]"
+                      : "text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
+                  {alertDot && (
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-[var(--vp-warn)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--vp-bg)] to-transparent"
+          />
+        </div>
       </div>
     </>
   );

@@ -162,5 +162,5 @@
   "passportTitle": "Passaporte Zero-PII (Credencial Verificável SD-JWT)",
   "passportSubtitle": "Divulgação seletiva criptográfica (Ed25519): prove elegibilidade a fundos internacionais sem expor CPF, nome ou endereço.",
   "verifyBtn": "Gerar & Verificar Prova SD-JWT (Ed25519)",
-  "footerNotice": "Demonstração 100% sintética (FICTÍCIO). Nenhum dado real de pessoas é coletado. Estado volátil isolado por sessão — apague a qualquer momento pelo botão acima."
+  "footerNotice": "Demonstração 100% sintética (FICTÍCIO). Nenhum dado real de pessoas é coletado. Estado volátil isolado por sessão — apague a qualquer momento pelo botão de restaurar."
 }

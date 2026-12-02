@@ -280,11 +280,15 @@ export function VeroPassApp() {
     setResetting(true);
     try {
       saveSignedState(null);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("veropass_active_profile");
+      }
       await apiFetch("/api/demo/reset", {
         method: "POST",
         headers: { "x-veropass-session": sessionId },
       });
-      await fetchState(profileId, sessionId);
+      setProfileId("TESTE-001");
+      await fetchState("TESTE-001", sessionId);
       setResetDialogOpen(false);
       flashToast(dict.resetDone);
     } finally {
@@ -517,9 +521,13 @@ export function VeroPassApp() {
                       <span className="text-[var(--vp-text-disabled)]">/</span>
                     </>
                   )}
-                  <span className="truncate">{activeProfileName}</span>
+                  <span className="truncate font-medium text-[var(--vp-text-secondary)]">
+                    {activeProfileName}
+                  </span>
+                  <span aria-hidden="true" className="text-[var(--vp-text-disabled)]">
+                    ·
+                  </span>
                   <span className="font-mono text-xs text-[var(--vp-text-faint)]">{profileId}</span>
-                  <span className="text-[var(--vp-text-disabled)]">/</span>
                   <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)]">
                     <span
                       aria-hidden="true"
@@ -668,6 +676,7 @@ export function VeroPassApp() {
                   dict={dict}
                   activeCase={state.activeCase}
                   credential={state.credential}
+                  auditLog={state.auditLog}
                   onVerifySelective={handleVerifySelective}
                   onShareMultiCounterparty={handleShareMultiCounterparty}
                   onNavigateTab={handleLegacyNavigate}

@@ -44,7 +44,7 @@ export function MultiCounterpartySimulator({
             <Globe2 className="h-3.5 w-3.5" />
             <span>
               {isPt
-                ? "Digital Wealth Operating Layer · Dias em vez de meses"
+                ? "Camada Digital Wealth · Dias em vez de meses"
                 : "Digital Wealth Operating Layer · Days instead of months"}
             </span>
           </span>

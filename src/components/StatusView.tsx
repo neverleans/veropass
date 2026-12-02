@@ -118,7 +118,7 @@ export function StatusView({
     },
   ];
 
-  // Derive honest notifications directly from live case state & audit trail
+  // Derive concise non-redundant notifications (actionable request cards live in the main column)
   const notifications: NotificationItem[] = [];
 
   if (status === "approved" && credential) {
@@ -141,14 +141,19 @@ export function StatusView({
     });
   }
 
-  for (const req of pendingRequests) {
+  if (pendingRequests.length > 0) {
+    const summaryTitles = pendingRequests.map((r) => `${r.title} (${r.reason})`).join("; ");
     notifications.push({
-      id: `notif-req-${req.id}`,
+      id: "notif-pending-summary",
       kind: "warn",
-      title: req.title,
-      body: [req.reason, req.message].filter(Boolean).join(" "),
-      actionLabel: sv.fixNow,
-      onAction: () => onNavigatePage("onboarding"),
+      title:
+        locale === "pt"
+          ? `${pendingRequests.length} pendência(s) aguardando reenvio`
+          : `${pendingRequests.length} pending item(s) awaiting upload`,
+      body:
+        locale === "pt"
+          ? `${summaryTitles} — clique em "${sv.fixNow}" em Pedidos do analista para resolver sem perder seus dados.`
+          : `${summaryTitles} — use "${sv.fixNow}" under Requests from the analyst to resolve without losing your data.`,
     });
   }
 

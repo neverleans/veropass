@@ -330,4 +330,75 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
       "Imagem desfocada",
     );
   });
+
+  test("8. PR #12 audit regressions: mobile modal centering, zero EN dynamic PT leaks, side-by-side 403/401, & revoked Passport state", async ({
+    page,
+  }) => {
+    // 1. Mobile (390x844): Upload modal centers cleanly inside viewport (never clipped off-screen)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.getByRole("button", { name: /3.*Documentos & OCR/ }).click();
+    await page.getByTestId("open-capture-proof_of_address").click();
+    const mobileCapture = page.getByTestId("document-capture-modal");
+    await expect(mobileCapture).toBeVisible();
+    const modalBox = await mobileCapture.boundingBox();
+    expect(modalBox).not.toBeNull();
+    expect(modalBox!.y).toBeGreaterThanOrEqual(0);
+    expect(modalBox!.y + modalBox!.height).toBeLessThanOrEqual(844);
+    await expect(mobileCapture.getByText("Escolher arquivo (OCR real)")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(mobileCapture).toHaveCount(0);
+
+    // 2. Desktop (1440x900): Scrolled Resume Later modal centers inside viewport + Escape dismisses
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.getByTestId("open-resume-later").click();
+    const resumeModal = page.getByTestId("resume-later-modal");
+    await expect(resumeModal).toBeVisible();
+    const resumeBox = await resumeModal.boundingBox();
+    expect(resumeBox).not.toBeNull();
+    expect(resumeBox!.y).toBeGreaterThanOrEqual(0);
+    expect(resumeBox!.y + resumeBox!.height).toBeLessThanOrEqual(900);
+    await page.keyboard.press("Escape");
+    await expect(resumeModal).toHaveCount(0);
+
+    // 3. Vault: 403 IDOR and 401 Forged Token stay simultaneously visible side-by-side
+    await page.getByRole("button", { name: "Cofre de documentos", exact: true }).click();
+    await page.getByRole("button", { name: /Disparar Teste Anti-IDOR Real/ }).click();
+    await page.getByRole("button", { name: /Testar Token Forjado \(401\)/ }).click();
+    await expect(page.getByTestId("vault-idor-proof-result")).toBeVisible();
+    await expect(page.getByTestId("vault-forged-proof-result")).toBeVisible();
+
+    // 4. Approve then Reject TESTE-003 -> Queue badge updates & Passport shows explicit Revoked state
+    await selectDemoProfile(page, "TESTE-003");
+    await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
+    await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
+    await expect(page.getByRole("button", { name: /Fila de casos/ }).first()).toContainText("2");
+
+    await page.getByRole("button", { name: "Recusar Cadastro", exact: true }).click();
+    const rejectDialog = page.getByRole("alertdialog");
+    await expect(rejectDialog).toBeVisible();
+    const rejBox = await rejectDialog.boundingBox();
+    expect(rejBox!.y).toBeGreaterThanOrEqual(0);
+    await rejectDialog.getByRole("button", { name: "Recusar Cadastro" }).click();
+    await expect(rejectDialog).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
+    await expect(page.getByTestId("passport-revoked-state")).toContainText(
+      "Passaporte revogado pelo analista",
+    );
+
+    // 5. EN mode on TESTE-003 Case review: zero dynamic PT leaks
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await page.getByRole("button", { name: "Case review", exact: true }).click();
+    const mainText = await page.locator("main").innerText();
+    expect(mainText).not.toContain("Portal Transparência");
+    expect(mainText).not.toContain("QSA Simulado");
+    expect(mainText).not.toContain("(FICTÍCIO)");
+    expect(mainText).toContain("Synthetic Public PEP Registry");
+    await page.getByRole("tab", { name: /Agent run/ }).click();
+    const traceText = await page.locator("main").innerText();
+    expect(traceText).not.toContain("Base Pública Sanções");
+    expect(traceText).not.toContain("Monitoramento de Mídia");
+  });
 });

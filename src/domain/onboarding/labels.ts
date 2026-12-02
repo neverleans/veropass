@@ -82,3 +82,24 @@ export const RESUBMISSION_DEFAULT_MESSAGES: Record<ResubmissionReasonCode, Recor
     en: "Upload a new readable version of this document to complete review.",
   },
 };
+
+export const SUBAGENT_LABELS: Record<string, Record<Locale, string>> = {
+  DocumentCrossCheckAgent: { pt: "Cruzamento Documental", en: "Document Cross-Check" },
+  SanctionsPepAgent: { pt: "Sanções & PEP", en: "Sanctions & PEP" },
+  CorporateRegistryAgent: { pt: "Vínculos Societários (QSA)", en: "Corporate Registry (QSA)" },
+  AdverseMediaAgent: { pt: "Mídia Adversa", en: "Adverse Media" },
+};
+
+export const ACTOR_ROLE_LABELS: Record<string, Record<Locale, string>> = {
+  investor: { pt: "Investidor", en: "Investor" },
+  analyst: { pt: "Analista", en: "Analyst" },
+  verifier: { pt: "Verificador", en: "Verifier" },
+};
+
+export function formatCountryForLocale(country: string, locale: Locale): string {
+  const normalized = country.trim().toLowerCase();
+  if (normalized === "brasil" || normalized === "brazil") {
+    return locale === "pt" ? "Brasil" : "Brazil";
+  }
+  return country;
+}

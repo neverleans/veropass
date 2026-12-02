@@ -1,8 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import ptDict from "@/messages/pt.json";
 import enDict from "@/messages/en.json";
 import { GET as getDemoState } from "@/app/api/demo/state/route";
 import { issueSignedActorToken } from "@/infrastructure/session-token";
+import { createSyntheticCases } from "@/domain/onboarding/synthetic-profiles";
+import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 
 function collectLeafKeys(obj: unknown, prefix = ""): string[] {
   if (Array.isArray(obj)) {
@@ -46,9 +50,60 @@ describe("i18n parity & case queue API summary", () => {
       "Perfil de demonstração",
       "Reenviar agora",
       "Ordenado por risco",
+      "FICTÍCIO",
+      "Desafio 04",
+      "plain-Portuguese",
+      "Terms (EN + PT)",
     ];
     for (const phrase of forbiddenPortuguesePhrases) {
       expect(enStrings, `Found Portuguese phrase "${phrase}" inside en.json`).not.toContain(phrase);
+    }
+  });
+
+  it("has zero Portuguese leaks in dynamic EN agent outputs, extracted fields, and Solidity source", () => {
+    const cases = createSyntheticCases();
+    const enDynamicChunks: string[] = [];
+
+    for (const investorCase of Object.values(cases)) {
+      const opinion = runComplianceOpinionAgent(investorCase);
+      enDynamicChunks.push(opinion.summary.en, opinion.pauseDisclaimer.en);
+      for (const u of opinion.uncertainties) enDynamicChunks.push(u.en);
+      for (const ev of opinion.evidences) {
+        enDynamicChunks.push(ev.sourceNameLocalized?.en ?? ev.sourceName, ev.finding.en);
+      }
+      for (const step of opinion.trace) {
+        enDynamicChunks.push(step.sourceLabelLocalized?.en ?? step.sourceLabel, step.detail.en);
+      }
+      for (const doc of investorCase.documents) {
+        for (const ver of doc.versions) {
+          for (const field of ver.extractedFields) {
+            enDynamicChunks.push(field.label.en, field.valueLocalized?.en ?? field.value);
+          }
+        }
+      }
+    }
+
+    const solidity = fs.readFileSync(
+      path.join(process.cwd(), "contracts", "EligibilityRegistry.sol"),
+      "utf8",
+    );
+    expect(solidity).toContain("function revokeEligibility(");
+    expect(solidity).not.toContain("Desafio 04");
+
+    const joined = enDynamicChunks.join("\n");
+    const forbidden = [
+      "FICTÍCIO",
+      "Portal Transparência",
+      "QSA Simulado",
+      "Venda de imóvel",
+      "Salário CLT",
+      "Dividendos empresariais",
+      "ILEGÍVEL",
+      "Monitoramento de Mídia",
+      "Base Pública Sanções",
+    ];
+    for (const term of forbidden) {
+      expect(joined, `Found Portuguese leak "${term}" in dynamic EN payloads`).not.toContain(term);
     }
   });
 

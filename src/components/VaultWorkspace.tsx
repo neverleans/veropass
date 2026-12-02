@@ -74,10 +74,14 @@ export function VaultWorkspace({
 
   const [idorResult, setIdorResult] = useState<{
     status: number;
-    kind: "idor" | "forged";
+    body: Record<string, unknown>;
+  } | null>(null);
+  const [forgedResult, setForgedResult] = useState<{
+    status: number;
     body: Record<string, unknown>;
   } | null>(null);
   const [testingIdor, setTestingIdor] = useState(false);
+  const [testingForged, setTestingForged] = useState(false);
 
   // Clear cross-profile ghost results and auto-open multi-version or rejected documents
   useEffect(() => {
@@ -112,23 +116,26 @@ export function VaultWorkspace({
     setTestingIdor(true);
     try {
       const res = await onRunIdorProof();
-      setIdorResult({ ...res, kind: "idor" });
+      setIdorResult(res);
     } finally {
       setTestingIdor(false);
     }
   }
 
   async function handleForgedTokenTest() {
-    setTestingIdor(true);
+    setTestingForged(true);
     try {
       const res = await onRunForgedTokenProof();
-      setIdorResult({ ...res, kind: "forged" });
+      setForgedResult(res);
     } finally {
-      setTestingIdor(false);
+      setTestingForged(false);
     }
   }
 
-  const attentionCount = checklist.filter((item) => item.state !== "ok").length;
+  const isCaseApproved = activeCase.status === "approved";
+  const attentionCount = checklist.filter(
+    (item) => item.state !== "ok" && !(isCaseApproved && item.state === "expiring_soon"),
+  ).length;
   const vaultSummary = attentionCount
     ? isPt
       ? `${attentionCount} de ${checklist.length} exigem atenção`
@@ -239,21 +246,38 @@ export function VaultWorkspace({
             const hasMismatch =
               latest?.status === "ocr_verified" &&
               latest.extractedFields.some((f) => !f.matchesForm);
+            const mismatchCleared = hasMismatch && isCaseApproved;
 
             const dotColor =
               latest?.status === "rejected" || check?.state === "expired" || check?.state === "missing"
                 ? "var(--vp-danger)"
-                : hasMismatch || check?.state === "expiring_soon"
-                  ? "var(--vp-warn)"
-                  : "var(--vp-accent)";
+                : mismatchCleared
+                  ? "var(--vp-accent)"
+                  : hasMismatch || check?.state === "expiring_soon"
+                    ? "var(--vp-warn)"
+                    : "var(--vp-accent)";
 
-            const stateLabel = hasMismatch
+            const stateLabel = mismatchCleared
               ? isPt
-                ? "Divergente"
-                : "Mismatch"
-              : check
-                ? CHECKLIST_STATE_LABELS[check.state][locale]
-                : DOC_STATUS_LABELS[latest.status][locale];
+                ? "Divergência aceita"
+                : "Mismatch cleared"
+              : hasMismatch
+                ? isPt
+                  ? "Divergente"
+                  : "Mismatch"
+                : check
+                  ? CHECKLIST_STATE_LABELS[check.state][locale]
+                  : DOC_STATUS_LABELS[latest.status][locale];
+
+            const rowNote = mismatchCleared
+              ? isPt
+                ? "Divergência de endereço revisada e aprovada manualmente pelo analista."
+                : "Address mismatch manually reviewed and approved by the analyst."
+              : hasMismatch
+                ? isPt
+                  ? `Endereço extraído diverge da ficha cadastral · ${check?.note[locale] ?? ""}`
+                  : `Extracted address differs from form · ${check?.note[locale] ?? ""}`
+                : check?.note[locale];
 
             return (
               <div key={doc.documentId}>
@@ -278,7 +302,7 @@ export function VaultWorkspace({
                       {CATEGORY_LABELS[doc.category][locale]}
                     </span>
                     <span className="text-xs text-[var(--vp-text-muted)]">
-                      {check?.note[locale]}
+                      {rowNote}
                     </span>
                   </span>
 
@@ -355,14 +379,15 @@ export function VaultWorkspace({
                                   {field.label[locale]}
                                 </span>
                                 <span
-                                  className="truncate text-right font-medium"
+                                  className="break-words text-right font-medium"
                                   style={{
-                                    color: field.matchesForm
-                                      ? "var(--vp-text-secondary)"
-                                      : "var(--vp-warn)",
+                                    color:
+                                      field.matchesForm || isCaseApproved
+                                        ? "var(--vp-text-secondary)"
+                                        : "var(--vp-warn)",
                                   }}
                                 >
-                                  {field.value}
+                                  {field.valueLocalized?.[locale] ?? field.value}
                                 </span>
                               </div>
                             ))}
@@ -404,40 +429,71 @@ export function VaultWorkspace({
             </button>
             <button
               type="button"
-              disabled={testingIdor}
+              disabled={testingForged}
               onClick={() => void handleForgedTokenTest()}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)] disabled:opacity-50"
             >
               <Lock className="h-3.5 w-3.5 text-[var(--vp-warn)]" />
               <span>
-                {isPt ? "Testar Token Forjado (401)" : "Test Forged Token (401)"}
+                {testingForged
+                  ? "…"
+                  : isPt
+                    ? "Testar Token Forjado (401)"
+                    : "Test Forged Token (401)"}
               </span>
             </button>
           </div>
         </div>
 
-        {idorResult && (
-          <div className="flex flex-col gap-2 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4 font-mono text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-semibold text-[var(--vp-accent-text)]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>
-                  {idorResult.kind === "forged"
-                    ? isPt
-                      ? `HTTP ${idorResult.status} · ASSINATURA HMAC-SHA256 INVÁLIDA BLOQUEADA`
-                      : `HTTP ${idorResult.status} · FORGED HMAC-SHA256 TOKEN BLOCKED`
-                    : isPt
-                      ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
-                      : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
-                </span>
-              </span>
-              <span className="text-[11px] text-[var(--vp-text-faint)]">
-                {isPt ? "Registrado na trilha SHA-256" : "Logged to SHA-256 Audit Chain"}
-              </span>
-            </div>
-            <pre className="m-0 overflow-x-auto text-xs leading-relaxed text-[var(--vp-text-muted)]">
-              {JSON.stringify(idorResult.body, null, 2)}
-            </pre>
+        {(idorResult || forgedResult) && (
+          <div className={`grid gap-3 ${idorResult && forgedResult ? "lg:grid-cols-2" : ""}`}>
+            {idorResult && (
+              <div
+                data-testid="vault-idor-proof-result"
+                className="flex flex-col gap-2 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4 font-mono text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-semibold text-[var(--vp-accent-text)]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {isPt
+                        ? `HTTP ${idorResult.status} · SERVIDOR BLOQUEOU ACESSO CRUZADO`
+                        : `HTTP ${idorResult.status} · SERVER BLOCKED CROSS-PROFILE ACCESS`}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-[var(--vp-text-faint)]">
+                    {isPt ? "Registrado na trilha SHA-256" : "Logged to SHA-256 Audit Chain"}
+                  </span>
+                </div>
+                <pre className="m-0 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--vp-text-muted)]">
+                  {JSON.stringify(idorResult.body, null, 2)}
+                </pre>
+              </div>
+            )}
+
+            {forgedResult && (
+              <div
+                data-testid="vault-forged-proof-result"
+                className="flex flex-col gap-2 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4 font-mono text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-semibold text-[var(--vp-accent-text)]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {isPt
+                        ? `HTTP ${forgedResult.status} · ASSINATURA HMAC-SHA256 INVÁLIDA BLOQUEADA`
+                        : `HTTP ${forgedResult.status} · FORGED HMAC-SHA256 TOKEN BLOCKED`}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-[var(--vp-text-faint)]">
+                    {isPt ? "Registrado na trilha SHA-256" : "Logged to SHA-256 Audit Chain"}
+                  </span>
+                </div>
+                <pre className="m-0 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--vp-text-muted)]">
+                  {JSON.stringify(forgedResult.body, null, 2)}
+                </pre>
+              </div>
+            )}
           </div>
         )}
       </section>

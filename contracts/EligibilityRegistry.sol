@@ -2,8 +2,8 @@
 pragma solidity ^0.8.24;
 
 /**
- * @title EligibilityRegistry (VeroPass — HackLab Glina 2026 · Desafio 04)
- * @notice Minimal Zero-PII on-chain eligibility registry.
+ * @title EligibilityRegistry (VeroPass — HackLab Glina 2026 · Challenge 04)
+ * @notice Minimal Zero-PII on-chain eligibility registry with explicit revocation.
  *         Stores ONLY boolean eligibility and the SHA-256 commitment hash of an
  *         off-chain SD-JWT Verifiable Credential — NEVER any personal data (PII).
  */
@@ -22,6 +22,12 @@ contract EligibilityRegistry {
         bool eligible,
         bytes32 commitmentHash,
         uint64 updatedAt
+    );
+
+    event EligibilityRevoked(
+        address indexed investorWallet,
+        bytes32 previousCommitmentHash,
+        uint64 revokedAt
     );
 
     error UnauthorizedIssuer();
@@ -43,6 +49,18 @@ contract EligibilityRegistry {
             updatedAt: ts
         });
         emit EligibilityUpdated(investorWallet, eligible, commitmentHash, ts);
+    }
+
+    function revokeEligibility(address investorWallet) external {
+        if (msg.sender != complianceIssuer) revert UnauthorizedIssuer();
+        uint64 ts = uint64(block.timestamp);
+        bytes32 prevHash = records[investorWallet].commitmentHash;
+        records[investorWallet] = Record({
+            eligible: false,
+            commitmentHash: bytes32(0),
+            updatedAt: ts
+        });
+        emit EligibilityRevoked(investorWallet, prevHash, ts);
     }
 
     function getEligibility(address investorWallet)
