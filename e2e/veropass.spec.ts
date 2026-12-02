@@ -185,6 +185,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
   }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "EN", exact: true }).click();
+    await expect(page).toHaveTitle("VeroPass · International Onboarding in 5 Minutes");
     await expect(page.getByRole("heading", { name: "Investor onboarding" })).toBeVisible();
     await expect(page.getByText("International Onboarding in 5 Minutes")).toBeVisible();
 

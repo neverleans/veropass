@@ -147,10 +147,14 @@ export function VeroPassApp() {
     }
   }, []);
 
-  // Sync <html lang="..."> on locale toggle for screen readers
+  // Sync <html lang="..."> and browser tab title on locale toggle for screen readers & EN judges
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.lang = locale === "pt" ? "pt-BR" : "en";
+      document.title =
+        locale === "pt"
+          ? "VeroPass · Onboarding Internacional em 5 Minutos"
+          : "VeroPass · International Onboarding in 5 Minutes";
     }
   }, [locale]);
 
@@ -203,17 +207,31 @@ export function VeroPassApp() {
     async (targetProfile: string, sid: string) => {
       try {
         setLoadError(false);
-        const token = await getSignedToken(sid, "analyst");
-        const res = await apiFetch(
-          `/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`,
-          {
+        const queryUrl = `/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`;
+        let token = await getSignedToken(sid, "analyst");
+        let res = await apiFetch(queryUrl, {
+          headers: {
+            "x-veropass-session": sid,
+            "x-veropass-token": token,
+          },
+          cache: "no-store",
+        });
+
+        // Resilient auto-refresh: if a deployment rotated VEROPASS_SESSION_SECRET mid-session,
+        // clear cached tokens + stale signed snapshot and retry once cleanly.
+        if (res.status === 401) {
+          tokenCacheRef.current = {};
+          saveSignedState(null);
+          token = await getSignedToken(sid, "analyst");
+          res = await apiFetch(queryUrl, {
             headers: {
               "x-veropass-session": sid,
               "x-veropass-token": token,
             },
             cache: "no-store",
-          },
-        );
+          });
+        }
+
         if (!res.ok) {
           setLoadError(true);
           return;
@@ -224,7 +242,7 @@ export function VeroPassApp() {
         setLoadError(true);
       }
     },
-    [apiFetch, getSignedToken],
+    [apiFetch, getSignedToken, saveSignedState],
   );
 
   useEffect(() => {
