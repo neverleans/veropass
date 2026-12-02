@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Download, Smartphone, Upload, X } from "lucide-react";
 import type { DocumentCategory, Locale } from "@/domain/onboarding/types";
 import { CATEGORY_LABELS } from "@/domain/onboarding/labels";
+import { ModalPortal } from "../shell/ModalPortal";
 
 interface DocumentCaptureModalProps {
   open: boolean;
@@ -29,13 +30,27 @@ export function DocumentCaptureModal({
   onSimulatePhonePhoto,
 }: DocumentCaptureModalProps) {
   const [tab, setTab] = useState<"file" | "phone">("file");
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setTab("file");
-    closeBtnRef.current?.focus();
+    const timer = setTimeout(() => closeBtnRef.current?.focus(), 20);
+    return () => clearTimeout(timer);
+  }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busy) {
         e.preventDefault();
@@ -59,19 +74,20 @@ export function DocumentCaptureModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
-      }}
-    >
+    <ModalPortal open={open}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="vp-capture-modal-title"
-        data-testid="document-capture-modal"
-        className="flex max-h-[calc(100vh-32px)] w-full max-w-[480px] flex-col gap-4 overflow-y-auto rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px] sm:p-4"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !busy) onClose();
+        }}
       >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vp-capture-modal-title"
+          data-testid="document-capture-modal"
+          className="flex max-h-[calc(100dvh-24px)] w-full max-w-[480px] flex-col gap-4 overflow-y-auto rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-4 shadow-2xl sm:p-5"
+        >
         <div className="flex items-center gap-2.5">
           <h2
             id="vp-capture-modal-title"
@@ -229,28 +245,45 @@ export function DocumentCaptureModal({
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-4 py-1">
-            <div
-              className="flex h-[132px] w-[132px] shrink-0 flex-col items-center justify-center rounded-xl border border-[var(--vp-border-strong)] text-center font-mono text-[11px] text-[var(--vp-text-muted)]"
-              style={{
-                background:
-                  "repeating-linear-gradient(45deg, rgba(var(--vp-ink-rgb), 0.04) 0 6px, transparent 6px 12px)",
-              }}
-            >
-              <span>QR code</span>
-              <span>{isPt ? "link da sessão" : "session link"}</span>
-            </div>
+            {!isMobileViewport && (
+              <div
+                className="flex h-[132px] w-[132px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-[var(--vp-border-strong)] px-2 text-center font-mono text-[11px] text-[var(--vp-text-muted)]"
+                style={{
+                  background:
+                    "repeating-linear-gradient(45deg, rgba(var(--vp-ink-rgb), 0.04) 0 6px, transparent 6px 12px)",
+                }}
+              >
+                <span>QR code</span>
+                <span aria-hidden="true" className="sr-only">
+                  {" "}
+                </span>
+                <span>{isPt ? "link da sessão" : "session link"}</span>
+              </div>
+            )}
             <div className="flex min-w-[200px] flex-1 flex-col gap-2.5">
               <p className="text-[13px] leading-relaxed text-[var(--vp-text-secondary)]">
-                {isPt
-                  ? "Escaneie com a câmera do celular para fotografar o documento. Seu progresso continua salvo aqui."
-                  : "Scan with your phone camera to photograph the document. Your progress stays saved here."}
+                {isMobileViewport
+                  ? isPt
+                    ? "Você já está no celular: use a câmera diretamente pela aba Arquivo ou simule o envio de uma foto nítida abaixo."
+                    : "You are already on mobile: capture with your camera via the File tab or simulate a clear photo below."
+                  : isPt
+                    ? "Escaneie com a câmera do celular para fotografar o documento. Seu progresso continua salvo aqui."
+                    : "Scan with your phone camera to photograph the document. Your progress stays saved here."}
               </p>
               <span
                 role="status"
                 className="flex items-center gap-2 text-xs text-[var(--vp-text-muted)]"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--vp-info)]" />
-                <span>{isPt ? "Aguardando o celular…" : "Waiting for your phone…"}</span>
+                <span>
+                  {isMobileViewport
+                    ? isPt
+                      ? "Câmera pronta para captura"
+                      : "Camera ready for capture"
+                    : isPt
+                      ? "Aguardando o celular…"
+                      : "Waiting for your phone…"}
+                </span>
               </span>
               <button
                 type="button"
@@ -268,5 +301,6 @@ export function DocumentCaptureModal({
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 }

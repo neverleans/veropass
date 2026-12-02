@@ -18,11 +18,14 @@ import type {
   ResubmissionReasonCode,
 } from "@/domain/onboarding/types";
 import {
+  ACTOR_ROLE_LABELS,
   CATEGORY_LABELS,
   RESUBMISSION_DEFAULT_MESSAGES,
   RESUBMISSION_REASON_LABELS,
   RISK_LABELS,
+  SUBAGENT_LABELS,
 } from "@/domain/onboarding/labels";
+import { ModalPortal } from "./shell/ModalPortal";
 import type { ComplianceOpinion } from "@/domain/compliance-agent/agent";
 import type { SyntheticPublicRecord } from "@/domain/compliance-agent/public-sources";
 import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
@@ -98,7 +101,23 @@ export function AnalystConsole({
     setJustificationError(false);
   }, [activeCase.profileId]);
 
+  useEffect(() => {
+    if (!confirmRejectOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) {
+        e.preventDefault();
+        setConfirmRejectOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmRejectOpen, submitting]);
+
   async function handleInspectSource(sourceId: string) {
+    if (activeSource?.id === sourceId) {
+      setActiveSource(null);
+      return;
+    }
     setLoadingSourceId(sourceId);
     try {
       const res = await fetch(`/api/sources/${encodeURIComponent(sourceId)}`);
@@ -214,7 +233,7 @@ export function AnalystConsole({
             <div className="flex flex-wrap items-center gap-6">
               <div className="flex flex-col gap-1">
                 <span className="text-xs text-[var(--vp-text-faint)]">
-                  {isPt ? "Risco sugerido" : "Suggested risk"}
+                  {isPt ? "Classificação IA" : "AI Risk Tier"}
                 </span>
                 <span
                   className="inline-flex h-6 items-center rounded-md px-2 text-xs font-semibold"
@@ -277,19 +296,23 @@ export function AnalystConsole({
                   : step.outcome === "warning"
                     ? "var(--vp-warn)"
                     : "var(--vp-danger)";
+              const friendlyName = SUBAGENT_LABELS[step.agentName]?.[locale];
               return (
                 <button
                   key={step.agentName}
                   type="button"
                   onClick={() => setActiveTab("trace")}
-                  className="inline-flex h-6 items-center gap-1.5 rounded-md border border-[var(--vp-border)] bg-[var(--vp-bg)] px-2 font-mono text-[11px] text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
+                  className="inline-flex min-h-[26px] items-center gap-1.5 rounded-md border border-[var(--vp-border)] bg-[var(--vp-bg)] px-2 py-0.5 text-[11px] text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
                 >
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: dotColor }}
                   />
-                  <span>{step.agentName}</span>
+                  {friendlyName && <span className="font-medium">{friendlyName}</span>}
+                  <span className="font-mono text-[10px] text-[var(--vp-text-faint)]">
+                    {step.agentName}
+                  </span>
                 </button>
               );
             })}
@@ -361,8 +384,8 @@ export function AnalystConsole({
               <span>
                 {auditChainVerification.valid
                   ? isPt
-                    ? `CADEIA VÁLIDA (${auditChainVerification.checkedEntries})`
-                    : `CHAIN VALID (${auditChainVerification.checkedEntries})`
+                    ? `CADEIA VÁLIDA (${auditChainVerification.checkedEntries} na sessão)`
+                    : `CHAIN VALID (${auditChainVerification.checkedEntries} in session)`
                   : isPt
                     ? "CADEIA VIOLADA"
                     : "CHAIN BROKEN"}
@@ -406,7 +429,7 @@ export function AnalystConsole({
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: sevTone.color }}
                           />
-                          <span>{ev.sourceName}</span>
+                          <span>{ev.sourceNameLocalized?.[locale] ?? ev.sourceName}</span>
                         </span>
                         <span
                           className="inline-flex h-[22px] items-center rounded-md px-2 text-xs font-medium"
@@ -423,58 +446,72 @@ export function AnalystConsole({
                       <div>
                         <button
                           type="button"
+                          aria-expanded={activeSource?.id === ev.sourceId}
+                          aria-label={
+                            isPt
+                              ? `Inspecionar dossiê (${ev.sourceUrl})`
+                              : `Inspect dossier (${ev.sourceUrl})`
+                          }
                           onClick={() => void handleInspectSource(ev.sourceId)}
-                          className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--vp-accent-text)] transition hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--vp-accent-text)] transition hover:underline"
                         >
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink className="h-3 w-3 shrink-0" />
                           <span>
                             {loadingSourceId === ev.sourceId
                               ? isPt
                                 ? "Carregando dossiê…"
                                 : "Loading dossier…"
-                              : isPt
-                                ? `Inspecionar dossiê (${ev.sourceUrl})`
-                                : `Inspect dossier (${ev.sourceUrl})`}
+                              : activeSource?.id === ev.sourceId
+                                ? isPt
+                                  ? "Ocultar dossiê"
+                                  : "Hide dossier"
+                                : isPt
+                                  ? "Inspecionar dossiê"
+                                  : "Inspect dossier"}
+                          </span>
+                          <span className="font-mono text-[10.5px] text-[var(--vp-text-faint)]">
+                            ({ev.sourceUrl})
                           </span>
                         </button>
                       </div>
+
+                      {activeSource && activeSource.id === ev.sourceId && (
+                        <div
+                          data-testid="source-dossier-panel"
+                          className="mt-1 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] p-4"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <span className="inline-flex rounded bg-[var(--vp-info-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--vp-info)]">
+                                {isPt ? activeSource.syntheticBadge : "SYNTHETIC"} ·{" "}
+                                {activeSource.publishedAt}
+                              </span>
+                              <h4 className="mt-1.5 text-[13px] font-semibold text-[var(--vp-text)]">
+                                {activeSource.sourceName[locale]}
+                              </h4>
+                              <p className="text-xs text-[var(--vp-text-muted)]">
+                                {activeSource.publisher[locale]}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveSource(null)}
+                              className="rounded-lg border border-[var(--vp-border-strong)] px-2.5 py-1 text-xs text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
+                            >
+                              {isPt ? "Fechar" : "Close"}
+                            </button>
+                          </div>
+                          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-3 font-mono text-xs leading-relaxed text-[var(--vp-text-secondary)]">
+                            {activeSource.rawExcerpt[locale]}
+                          </pre>
+                          <p className="mt-2.5 text-xs leading-relaxed text-[var(--vp-warn)]">
+                            {activeSource.disambiguationNote[locale]}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
-
-                {activeSource && (
-                  <div
-                    data-testid="source-dossier-panel"
-                    className="mt-1 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className="inline-flex rounded bg-[var(--vp-info-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--vp-info)]">
-                          {activeSource.syntheticBadge} · {activeSource.publishedAt}
-                        </span>
-                        <h4 className="mt-1.5 text-[13px] font-semibold text-[var(--vp-text)]">
-                          {activeSource.sourceName[locale]}
-                        </h4>
-                        <p className="text-xs text-[var(--vp-text-muted)]">
-                          {activeSource.publisher[locale]}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setActiveSource(null)}
-                        className="rounded-lg border border-[var(--vp-border-strong)] px-2.5 py-1 text-xs text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
-                      >
-                        {isPt ? "Fechar" : "Close"}
-                      </button>
-                    </div>
-                    <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] p-3 font-mono text-xs leading-relaxed text-[var(--vp-text-secondary)]">
-                      {activeSource.rawExcerpt[locale]}
-                    </pre>
-                    <p className="mt-2.5 text-xs leading-relaxed text-[var(--vp-warn)]">
-                      {activeSource.disambiguationNote[locale]}
-                    </p>
-                  </div>
-                )}
               </div>
             )}
 
@@ -507,14 +544,19 @@ export function AnalystConsole({
                       </span>
                       <div className="min-w-[200px] flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-[var(--vp-text)]">
-                            {step.agentName}
+                          <span className="text-[13px] font-semibold text-[var(--vp-text)]">
+                            {SUBAGENT_LABELS[step.agentName]?.[locale] ?? step.agentName}
                           </span>
                           <span className="font-mono text-[11px] text-[var(--vp-text-faint)]">
-                            {step.tool}
+                            {step.agentName}
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--vp-text-disabled)]">
+                            · {step.tool}
                           </span>
                         </div>
-                        <p className="text-xs text-[var(--vp-text-muted)]">{step.sourceLabel}</p>
+                        <p className="text-xs text-[var(--vp-text-muted)]">
+                          {step.sourceLabelLocalized?.[locale] ?? step.sourceLabel}
+                        </p>
                         <p className="text-[13px] leading-relaxed text-[var(--vp-text-secondary)]">
                           {step.detail[locale]}
                         </p>
@@ -546,7 +588,8 @@ export function AnalystConsole({
                         #{entry.index} · {entry.action}
                       </span>
                       <span className="text-[11px] text-[var(--vp-text-faint)]">
-                        {entry.actorRole} · {entry.actorName}
+                        {ACTOR_ROLE_LABELS[entry.actorRole]?.[locale] ?? entry.actorRole} ·{" "}
+                        {entry.actorName}
                       </span>
                     </div>
                     <p className="text-[13px] leading-relaxed text-[var(--vp-text-secondary)]">
@@ -594,7 +637,7 @@ export function AnalystConsole({
               <span className="truncate">
                 {isPt ? "Última decisão:" : "Latest decision:"}{" "}
                 <strong className="text-[var(--vp-text)]">
-                  {opinion.humanDecision.decision.toUpperCase()}
+                  {dict.statusShort[opinion.humanDecision.decision]}
                 </strong>{" "}
                 · {opinion.humanDecision.analystName}
               </span>
@@ -759,7 +802,7 @@ export function AnalystConsole({
                   type="button"
                   disabled={submitting}
                   onClick={() => void submitStructuredResubmission()}
-                  className="h-8 rounded-lg bg-[var(--vp-accent)] px-3 text-xs font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:opacity-50"
+                  className="h-8 rounded-lg bg-[var(--vp-warn)] px-3 text-xs font-semibold text-[#1a1204] transition hover:brightness-110 disabled:opacity-50"
                 >
                   {isPt ? "Enviar solicitação" : "Send request"}
                 </button>
@@ -777,9 +820,9 @@ export function AnalystConsole({
       </aside>
 
       {/* Confirmation Dialog before Rejection */}
-      {confirmRejectOpen && (
+      <ModalPortal open={confirmRejectOpen}>
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
           onClick={(e) => {
             if (e.target === e.currentTarget && !submitting) setConfirmRejectOpen(false);
           }}
@@ -788,7 +831,7 @@ export function AnalystConsole({
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="vp-reject-confirm-title"
-            className="w-full max-w-[420px] rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
+            className="max-h-[calc(100dvh-24px)] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
           >
             <h2
               id="vp-reject-confirm-title"
@@ -823,7 +866,7 @@ export function AnalystConsole({
             </div>
           </div>
         </div>
-      )}
+      </ModalPortal>
     </div>
   );
 }

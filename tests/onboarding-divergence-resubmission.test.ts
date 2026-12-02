@@ -96,10 +96,15 @@ describe("PR #7 flows: divergence explanation, resume link audit, and structured
         status: string;
         resubmissionRequests?: Array<{ category: string; resolved: boolean; message: string }>;
       };
+      auditLog: Array<{ action: string }>;
     };
     expect(decBody.activeCase.status).toBe("action_required");
     expect(decBody.activeCase.resubmissionRequests?.length).toBe(1);
     expect(decBody.activeCase.resubmissionRequests?.[0].resolved).toBe(false);
+    // Single consolidated RESUBMISSION_REQUESTED audit entry (no duplicate HUMAN_DECISION_ACTION_REQUIRED)
+    const actions = decBody.auditLog.map((e) => e.action);
+    expect(actions.filter((a) => a === "RESUBMISSION_REQUESTED")).toHaveLength(1);
+    expect(actions.filter((a) => a === "HUMAN_DECISION_ACTION_REQUIRED")).toHaveLength(0);
 
     // Investor uploads a readable identity version -> auto-resolves request
     const uploadReq = new Request("http://localhost:3000/api/vault/TESTE-001/upload", {

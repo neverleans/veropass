@@ -127,12 +127,18 @@ export async function issueSdJwtCredential(
     .update(`veropass:cpf:${investorCase.form.cpf}`)
     .digest("hex");
 
+  const rawCountry = investorCase.form.taxResidencyCountry.trim();
+  const normalizedCountryCode =
+    rawCountry.toLowerCase() === "brasil" || rawCountry.toLowerCase() === "brazil"
+      ? "BR"
+      : rawCountry;
+
   const disclosures: SdDisclosure[] = [
     createDisclosure("kyc_approved", true, false),
     createDisclosure("over_18", true, false),
     // Human analyst approval confirms sanctions/PEP homonym was reviewed & cleared
     createDisclosure("sanctions_clear", true, false),
-    createDisclosure("tax_residency_declared", investorCase.form.taxResidencyCountry, false),
+    createDisclosure("tax_residency_declared", normalizedCountryCode, false),
     createDisclosure("source_of_funds_verified", true, false),
     // PII claims kept strictly hidden inside _sd digests
     createDisclosure("cpf_hash", cpfDigest.slice(0, 16), true),

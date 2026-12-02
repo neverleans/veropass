@@ -28,7 +28,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Portal Transparência PEP [FICTÍCIO]",
-      en: "Synthetic Public PEP Registry [FICTÍCIO]",
+      en: "Synthetic Public PEP Registry [SYNTHETIC]",
     },
     publisher: {
       pt: "Base Aberta de Pessoas Politicamente Expostas (Simulado)",
@@ -56,7 +56,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Lista Consolidada de Sanções OFAC/ONU [FICTÍCIO]",
-      en: "Consolidated Sanctions List OFAC/UN [FICTÍCIO]",
+      en: "Consolidated Sanctions List OFAC/UN [SYNTHETIC]",
     },
     publisher: {
       pt: "Screening Internacional de Sanções (Base Sintética)",
@@ -84,7 +84,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Dados Abertos Societários · QSA [FICTÍCIO]",
-      en: "Corporate Open Data Registry · QSA [FICTÍCIO]",
+      en: "Corporate Open Data Registry · QSA [SYNTHETIC]",
     },
     publisher: {
       pt: "Cadastro Nacional Societário Aberto (Simulado)",
@@ -112,7 +112,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Dados Abertos Societários · QSA [FICTÍCIO]",
-      en: "Corporate Open Data Registry · QSA [FICTÍCIO]",
+      en: "Corporate Open Data Registry · QSA [SYNTHETIC]",
     },
     publisher: {
       pt: "Cadastro Nacional Societário Aberto (Simulado)",
@@ -140,7 +140,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Diário Econômico Regional [FICTÍCIO · 08/2025]",
-      en: "Regional Economic Daily [FICTÍCIO · 08/2025]",
+      en: "Regional Economic Daily [SYNTHETIC · 08/2025]",
     },
     publisher: {
       pt: "Monitoramento de Mídia Adversa Global (Simulado)",
@@ -168,7 +168,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Screening Consolidado Sanções/PEP/QSA [FICTÍCIO]",
-      en: "Consolidated Sanctions/PEP/QSA Screening [FICTÍCIO]",
+      en: "Consolidated Sanctions/PEP/QSA Screening [SYNTHETIC]",
     },
     publisher: {
       pt: "VeroPass Compliance Engine (Base Pública Sintética)",
@@ -196,7 +196,7 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
     syntheticBadge: "FICTÍCIO",
     sourceName: {
       pt: "Cofre VeroPass · Auditoria de Qualidade OCR [FICTÍCIO]",
-      en: "VeroPass Vault · OCR Quality Audit [FICTÍCIO]",
+      en: "VeroPass Vault · OCR Quality Audit [SYNTHETIC]",
     },
     publisher: {
       pt: "DocumentCrossCheckAgent (VeroPass)",

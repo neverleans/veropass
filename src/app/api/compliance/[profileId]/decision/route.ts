@@ -69,16 +69,14 @@ export async function POST(
     decidedAt,
   };
 
-  session.auditLog = appendAuditEntry(session.auditLog, {
-    profileId,
-    actorRole: "analyst",
-    actorName: parsed.data.analystName,
-    action: `HUMAN_DECISION_${parsed.data.decision.toUpperCase()}`,
-    summary: {
-      pt: `Decisão humana registrada (${parsed.data.decision}) por ${parsed.data.analystName}: "${parsed.data.justification}"`,
-      en: `Human decision recorded (${parsed.data.decision}) by ${parsed.data.analystName}: "${parsed.data.justification}"`,
-    },
-  });
+  const decisionLabel: Record<
+    "approved" | "action_required" | "rejected",
+    { pt: string; en: string }
+  > = {
+    approved: { pt: "Aprovado", en: "Approved" },
+    action_required: { pt: "Pendência", en: "Action required" },
+    rejected: { pt: "Recusado", en: "Rejected" },
+  };
 
   if (parsed.data.decision === "action_required" && parsed.data.resubmissionRequest) {
     const req = parsed.data.resubmissionRequest;
@@ -97,21 +95,35 @@ export async function POST(
         resolved: false,
       },
     ];
+    // Log one consolidated auditable event for structured resubmission requests
     session.auditLog = appendAuditEntry(session.auditLog, {
       profileId,
       actorRole: "analyst",
       actorName: parsed.data.analystName,
       action: "RESUBMISSION_REQUESTED",
       summary: {
-        pt: `Solicitação de reenvio (${CATEGORY_LABELS[req.category].pt} · ${reasonLabel.pt}): "${req.message.trim()}"`,
-        en: `Document re-upload requested (${CATEGORY_LABELS[req.category].en} · ${reasonLabel.en}): "${req.message.trim()}"`,
+        pt: `Solicitação de reenvio (${CATEGORY_LABELS[req.category].pt} · ${reasonLabel.pt}) por ${parsed.data.analystName}: "${req.message.trim()}"`,
+        en: `Document re-upload requested (${CATEGORY_LABELS[req.category].en} · ${reasonLabel.en}) by ${parsed.data.analystName}: "${req.message.trim()}"`,
       },
     });
-  } else if (parsed.data.decision === "approved" && investorCase.resubmissionRequests?.length) {
-    investorCase.resubmissionRequests = investorCase.resubmissionRequests.map((r) => ({
-      ...r,
-      resolved: true,
-    }));
+  } else {
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId,
+      actorRole: "analyst",
+      actorName: parsed.data.analystName,
+      action: `HUMAN_DECISION_${parsed.data.decision.toUpperCase()}`,
+      summary: {
+        pt: `Decisão humana registrada (${decisionLabel[parsed.data.decision].pt}) por ${parsed.data.analystName}: "${parsed.data.justification}"`,
+        en: `Human decision recorded (${decisionLabel[parsed.data.decision].en}) by ${parsed.data.analystName}: "${parsed.data.justification}"`,
+      },
+    });
+
+    if (parsed.data.decision === "approved" && investorCase.resubmissionRequests?.length) {
+      investorCase.resubmissionRequests = investorCase.resubmissionRequests.map((r) => ({
+        ...r,
+        resolved: true,
+      }));
+    }
   }
 
   if (parsed.data.decision === "approved") {

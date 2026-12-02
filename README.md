@@ -10,7 +10,7 @@
   <a href="https://veropass.vercel.app/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-veropass.vercel.app-10b981?style=flat-square" /></a>
   <img alt="HackLab Glina 2026" src="https://img.shields.io/badge/HackLab%20Glina%202026-Challenge%2004-06b6d4?style=flat-square" />
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT%20(40%2F40%20Permissive)-22c55e?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/Vitest%2032%2F32%20%7C%20Playwright%207%2F7-passing-10b981?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/Vitest%2033%2F33%20%7C%20Playwright%208%2F8-passing-10b981?style=flat-square" />
   <img alt="Bilingual" src="https://img.shields.io/badge/i18n-PT--BR%20%7C%20EN-6366f1?style=flat-square" />
 </p>
 
@@ -110,7 +110,7 @@ contracts/
 
 ---
 
-## Verifiable Engineering Proof Matrix (PRs #1 – #10)
+## Verifiable Engineering Proof Matrix (PRs #1 – #12)
 
 | Capability | Verification / Evidence | Source |
 | :--- | :--- | :--- |
@@ -119,7 +119,7 @@ contracts/
 | **Divergence & Analyst Resubmission Loop** | Investor explains `RJ × MG` mismatch → injected into `DocumentCrossCheckAgent`; Analyst sends targeted document request → appears live in *Status* & Step 3 and auto-resolves on clean upload. | `src/app/api/onboarding/[profileId]/route.ts`, `src/app/api/compliance/[profileId]/decision/route.ts` |
 | **Server-Side Security (HMAC + Anti-IDOR)** | Live buttons prove `HTTP 403 IDOR_FORBIDDEN` (`TESTE-002` → `TESTE-001` vault) and `HTTP 401 TAMPERED_TOKEN` (tampered HMAC signature), both logged to SHA-256 chain. | `src/infrastructure/session-token.ts`, `src/app/api/vault/[profileId]/route.ts` |
 | **4-Subagent PAUSE Orchestrator** | Dynamically runs `DocumentCrossCheckAgent`, `SanctionsPepAgent`, `CorporateRegistryAgent`, and `AdverseMediaAgent` against live form/vault/sources with clickable `/api/sources/[id]` dossiers. | `src/domain/compliance-agent/agent.ts`, `src/app/api/sources/[id]/route.ts` |
-| **Immutable Audit Chain & Revocation** | Append-only SHA-256 hash-chained log (`verifyAuditChain`) + immediate `SD_JWT_CREDENTIAL_REVOKED` if analyst downgrades or rejects an approved case. | `src/domain/compliance-agent/audit-log.ts` |
+| **Immutable Audit Chain & Revocation** | Append-only SHA-256 hash-chained log (`verifyAuditChain`), consolidated resubmission audit events, immediate `SD_JWT_CREDENTIAL_REVOKED`, explicit revoked Passport UI state, and `revokeEligibility()` in `EligibilityRegistry.sol`. | `src/domain/compliance-agent/audit-log.ts`, `contracts/EligibilityRegistry.sol` |
 | **Zero-PII SD-JWT + 3 Digital Wealth Counterparties** | Real `Ed25519` (`EdDSA`) `vc+sd-jwt` selective disclosure (`piiExposed: false`) verified independently across Custodian, Offshore Fund & MFO (`zeroPiiAcrossAll: true`) + `EligibilityRegistry.sol` (MIT). | `src/domain/credentials/sd-jwt.ts`, `src/domain/credentials/counterparties.ts`, `contracts/EligibilityRegistry.sol` |
 | **Stateless Vercel Serverless Persistence** | Brotli delta-compressed `x-veropass-state` signed with HMAC-SHA256 keeps approvals, SD-JWTs, `v1 → v2` uploads, and `F5` reloads consistent across independent cold-start Lambda containers. | `src/infrastructure/serverless-state.ts`, `tests/serverless-state-sync.test.ts` |
 | **Strict PT-BR / EN Parity & W3C WAI** | Automated leaf-key parity & zero-Portuguese-leakage tests across all 6 screens, keyboard-roving tabs/listboxes, skip-to-content link, and zero overflow at `390×844`. | `tests/i18n-and-queue.test.ts`, `e2e/veropass.spec.ts` |
@@ -134,15 +134,15 @@ Every pull request is gated by automated checks (GitHub Actions CI + local verif
 ```bash
 pnpm audit:licenses   # 40/40 active runtime packages 100% permissive (zero GPL/LGPL/AGPL)
 pnpm typecheck        # Strict TypeScript 5.9 (0 errors)
-pnpm test             # 10 Vitest suites / 32 unit, security & serverless cold-start tests
-pnpm build            # Optimized Next.js 15 production build (149 kB First Load JS)
-pnpm test:e2e         # 7 Playwright Chromium E2E flows (desktop + 390x844 mobile + EN parity)
+pnpm test             # 10 Vitest suites / 33 unit, security, i18n & serverless cold-start tests
+pnpm build            # Optimized Next.js 15 production build (152 kB First Load JS)
+pnpm test:e2e         # 8 Playwright Chromium E2E flows (desktop + 390x844 mobile + EN parity + portals)
 ```
 
 ### Live Production Verification (`https://veropass.vercel.app/`)
 - **Serverless Cross-Lambda E2E:** Verified live on Vercel production — `TESTE-002` `v1 → v2` upload persisted across full page reload (`F5`), `TESTE-003` approval on `/api/compliance/.../decision` seamlessly verified `Ed25519` `SD-JWT`, full `EligibilityRegistry.sol`, and `3/3` counterparties across distinct serverless lambdas (`0` console errors).
-- **Live Security Proofs:** Confirmed `HTTP 403 IDOR_FORBIDDEN` and `HTTP 401 TAMPERED_TOKEN` on production endpoints.
-- **Visual & Responsive QA:** Verified across Desktop Dark/Light (`1280×800`) and Mobile (`390×844`) with zero horizontal overflow.
+- **Live Security Proofs:** Confirmed simultaneous side-by-side `HTTP 403 IDOR_FORBIDDEN` and `HTTP 401 TAMPERED_TOKEN` on production endpoints.
+- **Automated 5-Persona Cognitive Walkthrough (PR #12):** Executed 115 live browser steps on production across 5 synthetic evaluator personas (mobile beginner, cropped-doc recovery in Light mode, senior compliance analyst, security engineer, and non-Portuguese-speaking EN judge), catching and resolving viewport modal clipping via `ModalPortal`, dynamic EN PT-BR leaks, queue count syncing, audit consolidation, and explicit post-refusal revocation state.
 
 ---
 

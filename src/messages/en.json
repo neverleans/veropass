@@ -35,7 +35,7 @@
     "analyst": "Case review",
     "vault": "Document vault"
   },
-  "demoBarTitle": "1-Click Synthetic Test Profiles (FICTÍCIO)",
+  "demoBarTitle": "1-Click Synthetic Test Profiles (SYNTHETIC)",
   "status": {
     "draft": "Draft",
     "submitted": "Submitted",
@@ -134,7 +134,7 @@
     "Address",
     "Docs & OCR",
     "Source of Funds",
-    "Terms (EN + PT)",
+    "Terms & W-8BEN",
     "Review & Submit"
   ],
   "whyNeeded": "Why do we ask for this?",
@@ -162,5 +162,5 @@
   "passportTitle": "Zero-PII Passport (SD-JWT Verifiable Credential)",
   "passportSubtitle": "Cryptographic selective disclosure (Ed25519): prove investor eligibility to global funds without exposing tax ID, name, or address.",
   "verifyBtn": "Generate & Verify SD-JWT Proof (Ed25519)",
-  "footerNotice": "100% synthetic demonstration (FICTÍCIO). No real personal data is collected. Session-scoped volatile state — wipe anytime via the top button."
+  "footerNotice": "100% synthetic demonstration (SYNTHETIC). No real personal data is collected. Session-scoped volatile state — wipe anytime via the reset button."
 }

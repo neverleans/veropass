@@ -177,7 +177,7 @@
     0 0 0 1px rgba(255, 255, 255, 0.06) inset;
 }
 
-/* Motion curves (GPU-only) */
+/* Motion curves (GPU-only, ends with transform: none so fixed descendants never get trapped) */
 @keyframes focusBlurIn {
   0% {
     opacity: 0;
@@ -185,12 +185,12 @@
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .animate-focus-in {
-  animation: focusBlurIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: focusBlurIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .tabular-nums {

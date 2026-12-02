@@ -54,7 +54,7 @@ export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }:
           ? [
               `${holderPrefix}: ${fullName.toUpperCase()}`,
               "AV. AFONSO PENA, 1500 · BELO HORIZONTE - MG",
-              isEn ? "⚠ DIVERGES FROM FORM (RJ)" : "⚠ DIVERGE DA FICHA (RJ)",
+              isEn ? "⚠ MISMATCH WITH FORM (RJ)" : "⚠ DIVERGE DA FICHA (RJ)",
             ]
           : kind === "tax_valid"
             ? [
@@ -156,7 +156,9 @@ export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }:
         )}
       </svg>
       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--vp-text-muted)]">
-        <span className="truncate font-mono">{fileName}</span>
+        <span title={fileName} className="truncate font-mono">
+          {fileName}
+        </span>
         <span className="shrink-0 rounded bg-[rgba(var(--vp-ink-rgb),0.05)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--vp-text-faint)]">
           {isEn ? "SYNTHETIC" : "FICTÍCIO"}
         </span>

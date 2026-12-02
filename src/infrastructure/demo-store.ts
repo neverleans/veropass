@@ -120,7 +120,7 @@ function createFreshSession(sessionId: string): DemoSessionState {
     action: "SYNTHETIC_CASE_INITIALIZED",
     summary: {
       pt: "Perfil FICTÍCIO TESTE-001 inicializado com 4 documentos válidos e risco baixo.",
-      en: "Synthetic FICTÍCIO profile TESTE-001 initialized with 4 valid docs and low risk.",
+      en: "Synthetic profile TESTE-001 initialized with 4 valid docs and low risk.",
     },
   });
   auditLog = appendAuditEntry(auditLog, {

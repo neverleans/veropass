@@ -78,8 +78,8 @@ export const DOCUMENT_MATRIX: DocumentRequirement[] = [
       en: "Cross-Border Account Agreement & W-8BEN",
     },
     purposeOneLine: {
-      pt: "Formaliza suas regras de custódia internacional com glossário em português ao lado.",
-      en: "Formalizes international custody terms with a plain-Portuguese side-by-side glossary.",
+      pt: "Formaliza suas regras de custódia internacional com glossário simples em português.",
+      en: "Formalizes international custody terms with a plain-language side-by-side glossary.",
     },
     required: true,
     syntheticValidityDays: 1095,
@@ -88,8 +88,8 @@ export const DOCUMENT_MATRIX: DocumentRequirement[] = [
       en: "Explicit acceptance of international terms has not been recorded yet.",
     },
     resubmissionInstruction: {
-      pt: "Leia os termos em inglês com o glossário em português ao lado e confirme o aceite.",
-      en: "Review the English clauses alongside the Portuguese glossary and confirm acceptance.",
+      pt: "Leia os termos em inglês com a explicação simples em português e confirme o aceite.",
+      en: "Review the English clauses alongside the plain-language glossary and confirm acceptance.",
     },
   },
 ];
@@ -166,9 +166,10 @@ export function computeVerificationSeparation(
   const idLatest = idDoc?.versions[idDoc.versions.length - 1];
   const addrLatest = addrDoc?.versions[addrDoc.versions.length - 1];
 
-  const addressMismatch =
-    addrLatest?.extractedFields.some((f) => f.key === "street" && !f.matchesForm) ?? false;
   const addressRejected = addrLatest?.status === "rejected";
+  const addressMismatch =
+    !addressRejected &&
+    (addrLatest?.extractedFields.some((f) => f.key === "street" && !f.matchesForm) ?? false);
   const highDeposit = form.estimatedInitialDepositUsd >= 50000;
 
   return {
@@ -239,7 +240,7 @@ export function computeVerificationSeparation(
               ? "Cruzamento pendente até recebimento de comprovante legível."
               : "Nome, CPF e endereço coincidem entre ficha e documentos.",
           en: addressMismatch
-            ? "Divergence detected between form address and uploaded utility bill."
+            ? "Mismatch detected between form address and uploaded utility bill."
             : addressRejected
               ? "Cross-check paused until a legible bill is uploaded."
               : "Name, tax ID, and address match across form and documents.",
@@ -263,7 +264,7 @@ export function computeVerificationSeparation(
         id: "human-exception",
         label: {
           pt: "Revisão de divergências, PEP ou aportes elevados",
-          en: "Review of Divergences, PEP Alerts, or High Deposits",
+          en: "Review of Mismatches, PEP Alerts, or High Deposits",
         },
         required: addressMismatch || form.pepSelfDeclared || highDeposit,
         reason: {
@@ -416,6 +417,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "sourceOfFunds",
               label: { pt: "Origem dos Recursos", en: "Source of Funds" },
               value: "Salário CLT — Engenharia de Software",
+              valueLocalized: {
+                pt: "Salário CLT — Engenharia de Software",
+                en: "Salaried Employment — Software Engineering",
+              },
               confidence: 0.95,
               matchesForm: true,
               confirmedByInvestor: true,
@@ -447,6 +452,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "w8ben",
               label: { pt: "Status Fiscal", en: "Tax Status" },
               value: "Non-U.S. Beneficial Owner (Brasil)",
+              valueLocalized: {
+                pt: "Non-U.S. Beneficial Owner (Brasil)",
+                en: "Non-U.S. Beneficial Owner (Brazil)",
+              },
               confidence: 1.0,
               matchesForm: true,
               confirmedByInvestor: true,
@@ -547,6 +556,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "street",
               label: { pt: "Endereço Extraído", en: "Extracted Address" },
               value: "[ILEGÍVEL — IMAGEM CORTADA]",
+              valueLocalized: {
+                pt: "[ILEGÍVEL — IMAGEM CORTADA]",
+                en: "[UNREADABLE — CROPPED IMAGE]",
+              },
               confidence: 0.21,
               matchesForm: false,
               confirmedByInvestor: false,
@@ -578,6 +591,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "sourceOfFunds",
               label: { pt: "Origem dos Recursos", en: "Source of Funds" },
               value: "Dividendos empresariais — Tech Consultoria Ltda (FICTÍCIO)",
+              valueLocalized: {
+                pt: "Dividendos empresariais — Tech Consultoria Ltda (FICTÍCIO)",
+                en: "Business dividends — Tech Consultoria Ltda (SYNTHETIC)",
+              },
               confidence: 0.94,
               matchesForm: true,
               confirmedByInvestor: true,
@@ -609,6 +626,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "w8ben",
               label: { pt: "Status Fiscal", en: "Tax Status" },
               value: "Non-U.S. Beneficial Owner (Brasil)",
+              valueLocalized: {
+                pt: "Non-U.S. Beneficial Owner (Brasil)",
+                en: "Non-U.S. Beneficial Owner (Brazil)",
+              },
               confidence: 1.0,
               matchesForm: true,
               confirmedByInvestor: true,
@@ -740,6 +761,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "sourceOfFunds",
               label: { pt: "Origem dos Recursos", en: "Source of Funds" },
               value: "Venda de imóvel residencial — R$ 480.000 (FICTÍCIO)",
+              valueLocalized: {
+                pt: "Venda de imóvel residencial — R$ 480.000 (FICTÍCIO)",
+                en: "Residential property sale — R$ 480,000 (SYNTHETIC)",
+              },
               confidence: 0.92,
               matchesForm: true,
               confirmedByInvestor: true,
@@ -771,6 +796,10 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
               key: "w8ben",
               label: { pt: "Status Fiscal", en: "Tax Status" },
               value: "Non-U.S. Beneficial Owner (Brasil)",
+              valueLocalized: {
+                pt: "Non-U.S. Beneficial Owner (Brasil)",
+                en: "Non-U.S. Beneficial Owner (Brazil)",
+              },
               confidence: 1.0,
               matchesForm: true,
               confirmedByInvestor: true,

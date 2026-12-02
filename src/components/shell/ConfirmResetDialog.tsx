@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type ptDict from "@/messages/pt.json";
+import { ModalPortal } from "./ModalPortal";
 
 type Dict = typeof ptDict;
 
@@ -39,51 +40,53 @@ export function ConfirmResetDialog({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel();
-      }}
-    >
+    <ModalPortal open={open}>
       <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="vp-confirm-reset-title"
-        aria-describedby="vp-confirm-reset-body"
-        className="w-full max-w-[420px] rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !busy) onCancel();
+        }}
       >
-        <h2
-          id="vp-confirm-reset-title"
-          className="text-base font-semibold text-[var(--vp-text)]"
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="vp-confirm-reset-title"
+          aria-describedby="vp-confirm-reset-body"
+          className="max-h-[calc(100dvh-24px)] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] p-5 shadow-2xl"
         >
-          {dict.confirmReset.title}
-        </h2>
-        <p
-          id="vp-confirm-reset-body"
-          className="mt-2 text-[13px] leading-relaxed text-[var(--vp-text-muted)]"
-        >
-          {dict.confirmReset.body}
-        </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            ref={cancelRef}
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)] disabled:opacity-50"
+          <h2
+            id="vp-confirm-reset-title"
+            className="text-base font-semibold text-[var(--vp-text)]"
           >
-            {dict.confirmReset.cancel}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-            className="h-9 rounded-lg bg-[#dc4b4b] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#e35d5d] disabled:opacity-60"
+            {dict.confirmReset.title}
+          </h2>
+          <p
+            id="vp-confirm-reset-body"
+            className="mt-2 text-[13px] leading-relaxed text-[var(--vp-text-muted)]"
           >
-            {dict.confirmReset.confirm}
-          </button>
+            {dict.confirmReset.body}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              ref={cancelRef}
+              type="button"
+              disabled={busy}
+              onClick={onCancel}
+              className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3.5 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)] disabled:opacity-50"
+            >
+              {dict.confirmReset.cancel}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onConfirm}
+              className="h-9 rounded-lg bg-[#dc4b4b] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#e35d5d] disabled:opacity-60"
+            >
+              {dict.confirmReset.confirm}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

@@ -164,7 +164,7 @@ export function CaseQueueView({
             const isActive = p.code === activeProfileCode;
             const rb = riskBadge(p.suggestedRisk);
             const flags = [
-              p.pendingDocFlag ? cq.filterPending : null,
+              p.pendingDocFlag ? (locale === "pt" ? "Doc pendente" : "Doc pending") : null,
               p.pepFlag ? cq.filterPep : null,
               p.mismatchFlag ? cq.filterMismatch : null,
               p.estimatedInitialDepositUsd >= 50000 ? cq.flagHighDeposit : null,

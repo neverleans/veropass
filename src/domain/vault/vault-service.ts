@@ -251,6 +251,10 @@ export function appendDocumentVersion(
                   key: "street",
                   label: { pt: "Endereço Extraído", en: "Extracted Address" },
                   value: "[ILEGÍVEL — IMAGEM CORTADA]",
+                  valueLocalized: {
+                    pt: "[ILEGÍVEL — IMAGEM CORTADA]",
+                    en: "[UNREADABLE — CROPPED IMAGE]",
+                  },
                   confidence: 0.22,
                   matchesForm: false,
                   confirmedByInvestor: false,
@@ -487,8 +491,8 @@ export function searchVaultNaturalLanguage(
       query: rawQuery,
       answered: citations.length > 0,
       answer: {
-        pt: `Origem declarada: ${taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Aporte estimado: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("pt-BR")} · Status fiscal: ${contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
-        en: `Declared source: ${taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Estimated deposit: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("en-US")} · Tax status: ${contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
+        pt: `Origem declarada: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Aporte estimado: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("pt-BR")} · Status fiscal: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
+        en: `Declared source: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.en ?? taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Estimated deposit: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("en-US")} · Tax status: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.en ?? contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
       },
       citations,
     };

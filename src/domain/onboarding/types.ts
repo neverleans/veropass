@@ -53,6 +53,7 @@ export interface ExtractedField {
   key: string;
   label: Record<Locale, string>;
   value: string;
+  valueLocalized?: Record<Locale, string>;
   confidence: number;
   matchesForm: boolean;
   confirmedByInvestor: boolean;

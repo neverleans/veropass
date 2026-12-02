@@ -1,6 +1,7 @@
 "use client";
 
 import type { InvestorFormData, Locale } from "@/domain/onboarding/types";
+import { formatCountryForLocale } from "@/domain/onboarding/labels";
 import {
   formatCep,
   formatCpf,
@@ -184,7 +185,7 @@ export function OnboardingStepIdentity({
             <input
               id="vp-country"
               type="text"
-              value={form.taxResidencyCountry}
+              value={formatCountryForLocale(form.taxResidencyCountry, locale)}
               onChange={(e) => onChangeForm({ ...form, taxResidencyCountry: e.target.value })}
               className={INPUT_CLASS}
             />

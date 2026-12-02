@@ -32,7 +32,7 @@ const STEP_DESCRIPTIONS: Record<Locale, string[]> = {
     "Seu endereço define a jurisdição fiscal e é conferido com o comprovante.",
     "Lemos os arquivos automaticamente no navegador. Você confirma o que foi lido.",
     "Exigência global de prevenção à lavagem de dinheiro. Leva menos de um minuto.",
-    "Cláusulas originais em inglês, com explicação simples em português ao lado. O texto legal não é alterado.",
+    "Cláusulas originais em inglês com explicação simples em português. O texto legal não é alterado.",
     "Confira tudo antes de enviar. Altere qualquer bloco sem perder o restante.",
   ],
   en: [
@@ -167,12 +167,19 @@ export function OnboardingFlow({
     return null;
   }, [form.acceptedTerms, form.understoodEnglishTerms, issues.length, rejectedAddressDoc, isPt]);
 
+  function scrollStepIntoView() {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   async function goToStep(nextStep: number, options?: { fromReviewEdit?: boolean; sub?: number }) {
     setStep(nextStep);
     setMobileSub(options?.sub ?? 0);
     setFromReview(Boolean(options?.fromReviewEdit));
     setSubmittedNow(false);
     setFeedback(null);
+    scrollStepIntoView();
     if (issues.length === 0) {
       await onSaveProgress({ form, currentStep: nextStep, activeUserSeconds: activeSeconds });
     }
@@ -185,6 +192,7 @@ export function OnboardingFlow({
     }
     if (narrowSplitActive && mobileSub < 2) {
       setMobileSub((prev) => prev + 1);
+      scrollStepIntoView();
       return;
     }
     await goToStep(Math.min(6, step + 1));
@@ -193,6 +201,7 @@ export function OnboardingFlow({
   async function handleBack() {
     if (narrowSplitActive && mobileSub > 0) {
       setMobileSub((prev) => prev - 1);
+      scrollStepIntoView();
       return;
     }
     if (step > 1) {
@@ -388,10 +397,10 @@ export function OnboardingFlow({
           </span>
           <button
             type="button"
-            onClick={() => onNavigatePage("analyst")}
+            onClick={() => onNavigatePage("status")}
             className="text-xs font-semibold text-[var(--vp-accent-text)] hover:underline"
           >
-            {isPt ? "Abrir Análise do caso →" : "Open Case review →"}
+            {isPt ? "Ver Acompanhamento →" : "View Application Status →"}
           </button>
         </div>
       )}

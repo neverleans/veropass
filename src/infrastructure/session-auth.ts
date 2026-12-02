@@ -37,13 +37,21 @@ export function resolveAuthenticatedActor(headers: Headers): ResolvedRequestAuth
 
   const verified = verifySignedActorToken(rawToken);
   if (!verified.valid) {
+    const ptReasonMap: Record<string, string> = {
+      invalid_signature: "assinatura inválida",
+      malformed_token: "token malformado",
+      invalid_payload: "payload inválido",
+      expired_token: "token expirado",
+      unsupported_version: "versão não suportada",
+    };
+    const ptReason = ptReasonMap[verified.reason ?? ""] ?? "assinatura inválida";
     return {
       authenticated: false,
       sessionId,
       actor: null,
       authErrorCode: "TAMPERED_TOKEN",
       authErrorReason: {
-        pt: `Acesso negado (401): assinatura HMAC-SHA256 inválida (${verified.reason}). Tentativa de forja de papel/sessão bloqueada no servidor.`,
+        pt: `Acesso negado (401): assinatura HMAC-SHA256 inválida (${ptReason}). Tentativa de forja de papel/sessão bloqueada no servidor.`,
         en: `Access denied (401): invalid HMAC-SHA256 signature (${verified.reason}). Role/session forgery attempt blocked server-side.`,
       },
     };
