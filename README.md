@@ -110,7 +110,7 @@ contracts/
 
 ---
 
-## Verifiable Engineering Proof Matrix (PRs #1 – #12)
+## Verifiable Engineering Proof Matrix (PRs #1 – #13)
 
 | Capability | Verification / Evidence | Source |
 | :--- | :--- | :--- |
@@ -143,6 +143,7 @@ pnpm test:e2e         # 8 Playwright Chromium E2E flows (desktop + 390x844 mobil
 - **Serverless Cross-Lambda E2E:** Verified live on Vercel production — `TESTE-002` `v1 → v2` upload persisted across full page reload (`F5`), `TESTE-003` approval on `/api/compliance/.../decision` seamlessly verified `Ed25519` `SD-JWT`, full `EligibilityRegistry.sol`, and `3/3` counterparties across distinct serverless lambdas (`0` console errors).
 - **Live Security Proofs:** Confirmed simultaneous side-by-side `HTTP 403 IDOR_FORBIDDEN` and `HTTP 401 TAMPERED_TOKEN` on production endpoints.
 - **Automated 5-Persona Cognitive Walkthrough (PR #12):** Executed 115 live browser steps on production across 5 synthetic evaluator personas (mobile beginner, cropped-doc recovery in Light mode, senior compliance analyst, security engineer, and non-Portuguese-speaking EN judge), catching and resolving viewport modal clipping via `ModalPortal`, dynamic EN PT-BR leaks, queue count syncing, audit consolidation, and explicit post-refusal revocation state.
+- **Real Human User Validation (`3` Portuguese-Speaking Testers → PR #13):** Tested `https://veropass.vercel.app/` with **3 real users** in PT-BR. All 3 reported that the 6-step flow, plain-Portuguese explanations of English terms, and document recovery were **simple and easy to understand**, while catching a real usability friction: the `"Tempo ativo"` timer opened at `~01:55` (simulated pre-filled baseline of `TESTE-001`), making it hard to time a fresh run from scratch. Closed the loop in **PR #13** by labeling pre-filled demo time explicitly and adding a 1-click **"Cronometrar do zero (00:00)" / "Time from 00:00"** button that resets the timer and starts at Step 1.
 
 ---
 
