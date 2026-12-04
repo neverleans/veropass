@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeProfileAccess } from "@/domain/vault/vault-service";
+import { RISK_LABELS } from "@/domain/onboarding/labels";
 import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 import { appendAuditEntry, verifyAuditChain } from "@/domain/compliance-agent/audit-log";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/infrastructure/demo-store";
 import {
   getConfiguredLlmProvider,
+  getLastLlmDiagnostic,
   maybeEnrichComplianceOpinion,
 } from "@/infrastructure/llm-adapter";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
@@ -46,14 +48,23 @@ export async function POST(
   }
   session.opinions[profileId] = enriched;
 
+  const enginePt =
+    enriched.engineMode === "llm_assisted"
+      ? "LLM + determinístico"
+      : "determinístico verificado";
+  const engineEn =
+    enriched.engineMode === "llm_assisted"
+      ? "LLM + deterministic"
+      : "deterministic verified";
+
   session.auditLog = appendAuditEntry(session.auditLog, {
     profileId,
     actorRole: "analyst",
     actorName: resolved.actor.displayName,
     action: "COMPLIANCE_AGENT_RERUN",
     summary: {
-      pt: `Agente de Parecer reexecutado (${enriched.engineMode}) — risco sugerido: ${enriched.suggestedRisk.toUpperCase()}.`,
-      en: `Compliance Opinion Agent re-executed (${enriched.engineMode}) — suggested risk: ${enriched.suggestedRisk.toUpperCase()}.`,
+      pt: `Agente de Parecer reexecutado (${enginePt}) — risco sugerido: ${RISK_LABELS[enriched.suggestedRisk].pt}.`,
+      en: `Compliance Opinion Agent re-executed (${engineEn}) — suggested risk: ${RISK_LABELS[enriched.suggestedRisk].en}.`,
     },
   });
   persistDemoSession(session);
@@ -62,8 +73,9 @@ export async function POST(
     NextResponse.json({
       opinion: enriched,
       llmProviderConfigured: getConfiguredLlmProvider(),
+      llmDiagnostic: getLastLlmDiagnostic(),
       auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-      auditChainVerification: verifyAuditChain(session.auditLog),
+      auditChainVerification: verifyAuditChain(session.auditLog, session.auditChainAnchorHash),
     }),
     session,
   );

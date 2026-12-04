@@ -4,6 +4,7 @@ import { authorizeProfileAccess, buildVaultChecklist } from "@/domain/vault/vaul
 import { verifyAuditChain } from "@/domain/compliance-agent/audit-log";
 import {
   attachSessionStateHeader,
+  ensureBlankInvestorCase,
   getOrCreateDemoSession,
 } from "@/infrastructure/demo-store";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
@@ -11,6 +12,7 @@ import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const profileId = url.searchParams.get("profileId") || "TESTE-001";
+  const createBlank = url.searchParams.get("create") === "1";
   const resolved = resolveAuthenticatedActor(request.headers);
 
   if (!resolved.authenticated || !resolved.actor) {
@@ -21,6 +23,9 @@ export async function GET(request: Request) {
   }
 
   const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
+  if (profileId === "TESTE-004" && createBlank && !session.cases["TESTE-004"]) {
+    ensureBlankInvestorCase(session);
+  }
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -59,7 +64,7 @@ export async function GET(request: Request) {
     return {
       profileId: c.profileId,
       code: c.code,
-      fullName: c.form.fullName,
+      fullName: c.form.fullName.trim() || c.code,
       status: c.status,
       scenarioBadge: c.scenarioBadge,
       scenarioDescription: c.scenarioDescription,
@@ -83,7 +88,7 @@ export async function GET(request: Request) {
       opinion: session.opinions[profileId],
       credential: session.credentials[profileId] ?? null,
       auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-      auditChainVerification: verifyAuditChain(session.auditLog),
+      auditChainVerification: verifyAuditChain(session.auditLog, session.auditChainAnchorHash),
       allProfiles: allProfilesSummary,
       documentMatrix: DOCUMENT_MATRIX,
       legalGlossary: INTERNATIONAL_LEGAL_GLOSSARY,
