@@ -61,16 +61,21 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
 
   const addrDoc = documents.find((d) => d.category === "proof_of_address");
   const addrLatest = addrDoc?.versions[addrDoc.versions.length - 1];
+  const anyRejectedDoc = documents.some(
+    (d) => d.versions[d.versions.length - 1]?.status === "rejected",
+  );
+  const missingDocsCount = documents.filter((d) => d.versions.length === 0).length;
   const addressRejected = addrLatest?.status === "rejected";
   const extractedStreetField = addrLatest?.extractedFields.find((f) => f.key === "street");
   const addressDivergent = Boolean(extractedStreetField && !extractedStreetField.matchesForm && !addressRejected);
 
   const highDeposit = form.estimatedInitialDepositUsd >= 50000;
+  const displayName = form.fullName.trim() || investorCase.code;
   const formattedUsdPt = `US$ ${form.estimatedInitialDepositUsd.toLocaleString("pt-BR")}`;
   const formattedUsdEn = `US$ ${form.estimatedInitialDepositUsd.toLocaleString("en-US")}`;
 
   // Dynamically query the synthetic public dataset using the LIVE investor name
-  const matchedRecords = querySyntheticPublicSources(form.fullName);
+  const matchedRecords = form.fullName.trim() ? querySyntheticPublicSources(form.fullName) : [];
   const pepOrSanctionHits = matchedRecords.filter((r) => r.kind === "sanctions_pep");
   const corporateHits = matchedRecords.filter((r) => r.kind === "corporate_qsa");
   const mediaHits = matchedRecords.filter((r) => r.kind === "adverse_media");
@@ -89,18 +94,31 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
       },
       syntheticBadge: "FICTÍCIO",
       durationMs: 135,
-      outcome: addressRejected || addressDivergent ? "alert" : "clear",
+      outcome:
+        anyRejectedDoc || addressDivergent
+          ? "alert"
+          : missingDocsCount > 0
+            ? "warning"
+            : "clear",
       detail: {
         pt: addressRejected
           ? `Comprovante v${addrLatest?.version} rejeitado por corte/ilegibidade — cruzamento bloqueado.`
-          : addressDivergent
-            ? `Divergência detectada: ficha declara ${form.city}/${form.state}, mas comprovante v${addrLatest?.version} indica "${extractedStreetField?.value}".`
-            : `Todos os campos extraídos (identidade, endereço v${addrLatest?.version ?? 1}, origem e W-8BEN) coincidem com a ficha.`,
+          : anyRejectedDoc
+            ? `Documento rejeitado no Cofre — reenvio necessário antes da aprovação.`
+            : missingDocsCount > 0
+              ? `Aguardando envio de ${missingDocsCount} documento(s) obrigatório(s) no Cofre.`
+              : addressDivergent
+                ? `Divergência detectada: ficha declara ${form.city}/${form.state}, mas comprovante v${addrLatest?.version} indica "${extractedStreetField?.value}".`
+                : `Todos os campos extraídos (identidade, endereço v${addrLatest?.version ?? 1}, origem e W-8BEN) coincidem com a ficha.`,
         en: addressRejected
           ? `Proof of address v${addrLatest?.version} rejected as cropped/unreadable — cross-check blocked.`
-          : addressDivergent
-            ? `Mismatch detected: form declares ${form.city}/${form.state}, while bill v${addrLatest?.version} shows "${extractedStreetField?.value}".`
-            : `All extracted fields (ID, address v${addrLatest?.version ?? 1}, source of funds, W-8BEN) match the form.`,
+          : anyRejectedDoc
+            ? `Rejected document in Vault — resubmission required before approval.`
+            : missingDocsCount > 0
+              ? `Awaiting upload of ${missingDocsCount} required document(s) in the Vault.`
+              : addressDivergent
+                ? `Mismatch detected: form declares ${form.city}/${form.state}, while bill v${addrLatest?.version} shows "${extractedStreetField?.value}".`
+                : `All extracted fields (ID, address v${addrLatest?.version ?? 1}, source of funds, W-8BEN) match the form.`,
       },
     },
     {
@@ -121,13 +139,13 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
             ? pepOrSanctionHits[0].summary.pt
             : form.pepSelfDeclared
               ? `Investidor autodeclarou condição PEP na ficha — diligência humana reforçada obrigatória.`
-              : `Nenhuma correspondência para '${form.fullName}' nas listas fictícias de sanções internacionais e PEP.`,
+              : `Nenhuma correspondência para '${displayName}' nas listas fictícias de sanções internacionais e PEP.`,
         en:
           pepOrSanctionHits.length > 0
             ? pepOrSanctionHits[0].summary.en
             : form.pepSelfDeclared
               ? `Investor self-declared PEP status on the form — enhanced human due diligence required.`
-              : `No matches for '${form.fullName}' across synthetic international sanctions and PEP lists.`,
+              : `No matches for '${displayName}' across synthetic international sanctions and PEP lists.`,
       },
     },
     {
@@ -174,11 +192,11 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
         pt:
           mediaHits.length > 0
             ? mediaHits[0].summary.pt
-            : `Nenhuma menção adversa relevante localizada para '${form.fullName}' nas fontes jornalísticas fictícias.`,
+            : `Nenhuma menção adversa relevante localizada para '${displayName}' nas fontes jornalísticas fictícias.`,
         en:
           mediaHits.length > 0
             ? mediaHits[0].summary.en
-            : `No relevant adverse media mentions found for '${form.fullName}' in synthetic news sources.`,
+            : `No relevant adverse media mentions found for '${displayName}' in synthetic news sources.`,
       },
     },
   ];
@@ -195,13 +213,13 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
     const attachEn = exp.attachmentName ? ` · attachment ${exp.attachmentName}` : "";
     evidences.push({
       id: "ev-investor-explanation",
-      sourceId: "screening-limpo",
+      sourceId: "investor-divergence-explanation",
       sourceName: "Justificativa do investidor (Cofre)",
       sourceNameLocalized: {
         pt: "Justificativa do investidor (Cofre)",
         en: "Investor explanation (Vault)",
       },
-      sourceUrl: "/api/sources/screening-limpo",
+      sourceUrl: "/api/sources/investor-divergence-explanation",
       syntheticBadge: "FICTÍCIO",
       severity: "info",
       finding: {
@@ -259,7 +277,7 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
   const suggestedRisk: RiskLevel =
     hasPepAlert || (addressDivergent && highDeposit) || mediaHits.length > 0
       ? "high"
-      : addressRejected || addressDivergent || highDeposit
+      : anyRejectedDoc || addressDivergent || highDeposit
         ? "medium"
         : "low";
 
@@ -298,17 +316,17 @@ export function runComplianceOpinionAgent(investorCase: InvestorCase): Complianc
   const summary: Record<Locale, string> =
     suggestedRisk === "high"
       ? {
-          pt: `Parecer preliminar de RISCO ALTO para ${form.fullName} (aporte ${formattedUsdPt}): detectado alerta em screening PEP/mídia ou divergência crítica com valor elevado. Recomendação: diligência reforçada e decisão obrigatoriamente humana.`,
-          en: `Preliminary HIGH RISK opinion for ${form.fullName} (deposit ${formattedUsdEn}): PEP/media alert or high-value mismatch detected. Recommendation: enhanced due diligence and mandatory human decision.`,
+          pt: `Parecer preliminar de RISCO ALTO para ${displayName} (aporte ${formattedUsdPt}): detectado alerta em screening PEP/mídia ou divergência crítica com valor elevado. Recomendação: diligência reforçada e decisão obrigatoriamente humana.`,
+          en: `Preliminary HIGH RISK opinion for ${displayName} (deposit ${formattedUsdEn}): PEP/media alert or high-value mismatch detected. Recommendation: enhanced due diligence and mandatory human decision.`,
         }
       : suggestedRisk === "medium"
         ? {
-            pt: `Parecer preliminar de RISCO MÉDIO para ${form.fullName} (aporte ${formattedUsdPt}): pendência documental, divergência cadastral ou porte elevado detectado. Revisar evidências antes da aprovação humana.`,
-            en: `Preliminary MEDIUM RISK opinion for ${form.fullName} (deposit ${formattedUsdEn}): document issue, mismatch, or elevated deposit detected. Review evidence prior to human approval.`,
+            pt: `Parecer preliminar de RISCO MÉDIO para ${displayName} (aporte ${formattedUsdPt}): pendência documental, divergência cadastral ou porte elevado detectado. Revisar evidências antes da aprovação humana.`,
+            en: `Preliminary MEDIUM RISK opinion for ${displayName} (deposit ${formattedUsdEn}): document issue, mismatch, or elevated deposit detected. Review evidence prior to human approval.`,
           }
         : {
-            pt: `Parecer preliminar de RISCO BAIXO para ${form.fullName} (aporte ${formattedUsdPt}): os 4 subagentes validaram documentos e bases públicas fictícias sem alertas. Elegível para aprovação humana expressa e emissão de Credencial Zero-PII.`,
-            en: `Preliminary LOW RISK opinion for ${form.fullName} (deposit ${formattedUsdEn}): all 4 sub-agents validated documents and synthetic public sources with zero alerts. Eligible for express human approval and Zero-PII Credential issuance.`,
+            pt: `Parecer preliminar de RISCO BAIXO para ${displayName} (aporte ${formattedUsdPt}): os 4 subagentes validaram documentos e bases públicas fictícias sem alertas. Elegível para aprovação humana expressa e emissão de Credencial Zero-PII.`,
+            en: `Preliminary LOW RISK opinion for ${displayName} (deposit ${formattedUsdEn}): all 4 sub-agents validated documents and synthetic public sources with zero alerts. Eligible for express human approval and Zero-PII Credential issuance.`,
           };
 
   return {

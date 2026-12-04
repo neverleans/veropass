@@ -8,6 +8,13 @@ import type {
   VaultDocumentVersion,
 } from "../onboarding/types";
 import { DOCUMENT_MATRIX } from "../onboarding/synthetic-profiles";
+import {
+  CATEGORY_LABELS,
+  CHECKLIST_STATE_LABELS,
+  DOC_STATUS_LABELS,
+  INCOME_BAND_LABELS,
+  SOURCE_OF_FUNDS_LABELS,
+} from "../onboarding/labels";
 
 export interface AuthorizationResult {
   allowed: boolean;
@@ -91,7 +98,7 @@ export interface VaultChecklistItem {
 
 export function buildVaultChecklist(
   documents: VaultDocument[],
-  nowIso = "2026-11-29T12:00:00.000Z",
+  nowIso = new Date().toISOString(),
 ): VaultChecklistItem[] {
   const nowMs = new Date(nowIso).getTime();
 
@@ -169,6 +176,18 @@ export function buildVaultChecklist(
   });
 }
 
+function resolveSyntheticPreviewKind(
+  category: DocumentCategory,
+  goodQuality: boolean,
+  hasAddressMismatch: boolean,
+): VaultDocumentVersion["syntheticPreviewKind"] {
+  if (category === "identity") return goodQuality ? "id_valid" : "id_rejected";
+  if (category === "tax_origin") return goodQuality ? "tax_valid" : "tax_rejected";
+  if (category === "contract") return goodQuality ? "contract_signed" : "contract_rejected";
+  if (!goodQuality) return "address_cropped";
+  return hasAddressMismatch ? "address_divergent" : "address_valid";
+}
+
 /**
  * Appends a new version (v1 -> v2) without deleting or overwriting previous versions,
  * preserving full audit trail for the compliance analyst (04-guia.md L29).
@@ -192,12 +211,20 @@ export function appendDocumentVersion(
     }>;
   },
 ): VaultDocument[] {
+  const req = DOCUMENT_MATRIX.find((m) => m.category === category);
   const nowIso = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 85 * 24 * 60 * 60 * 1000).toISOString();
+  const validityDays = req?.syntheticValidityDays ?? 85;
+  const expiresAt = new Date(
+    Date.now() + Math.min(validityDays, 1095) * 24 * 60 * 60 * 1000,
+  ).toISOString();
   const sha256 = crypto
     .createHash("sha256")
     .update(`${profileId}:${category}:${input.fileName}:${nowIso}`)
     .digest("hex");
+
+  const formStreetPrefix = input.investorForm.street.split(",")[0].toLowerCase().trim();
+  const formCepDigits = input.investorForm.cep.replace(/\D/g, "");
+  const formCpfDigits = input.investorForm.cpf.replace(/\D/g, "");
 
   return documents.map((doc) => {
     if (doc.category !== category) return doc;
@@ -209,23 +236,26 @@ export function appendDocumentVersion(
 
     const extractedFields =
       input.ocrFields && input.ocrFields.length > 0
-        ? input.ocrFields.map((f) => ({
-            key: f.key,
-            label: { pt: f.labelPt, en: f.labelEn },
-            value: f.value,
-            confidence: input.ocrConfidence ?? 0.92,
-            matchesForm:
+        ? input.ocrFields.map((f) => {
+            const cleaned = f.value.replace(/\D/g, "");
+            const matchesForm =
               f.key === "cep"
-                ? f.value.replace(/\D/g, "") === input.investorForm.cep.replace(/\D/g, "")
+                ? formCepDigits.length === 8 && cleaned === formCepDigits
                 : f.key === "cpf"
-                  ? f.value.replace(/\D/g, "") === input.investorForm.cpf.replace(/\D/g, "")
+                  ? formCpfDigits.length === 11 && cleaned === formCpfDigits
                   : f.key === "street"
-                    ? f.value
-                        .toLowerCase()
-                        .includes(input.investorForm.street.split(",")[0].toLowerCase().trim())
-                    : true,
-            confirmedByInvestor: true,
-          }))
+                    ? formStreetPrefix.length >= 2 &&
+                      f.value.toLowerCase().includes(formStreetPrefix)
+                    : true;
+            return {
+              key: f.key,
+              label: { pt: f.labelPt, en: f.labelEn },
+              value: f.value,
+              confidence: input.ocrConfidence ?? 0.92,
+              matchesForm,
+              confirmedByInvestor: true,
+            };
+          })
         : category === "proof_of_address"
           ? input.simulateGoodQuality
             ? [
@@ -260,16 +290,90 @@ export function appendDocumentVersion(
                   confirmedByInvestor: false,
                 },
               ]
-          : [
-              {
-                key: "fullName",
-                label: { pt: "Nome Completo", en: "Full Name" },
-                value: input.investorForm.fullName,
-                confidence: 0.97,
-                matchesForm: true,
-                confirmedByInvestor: true,
-              },
-            ];
+          : category === "tax_origin"
+            ? input.simulateGoodQuality
+              ? [
+                  {
+                    key: "sourceOfFunds",
+                    label: { pt: "Origem dos Recursos", en: "Source of Funds" },
+                    value: SOURCE_OF_FUNDS_LABELS[input.investorForm.sourceOfFunds].pt,
+                    valueLocalized: SOURCE_OF_FUNDS_LABELS[input.investorForm.sourceOfFunds],
+                    confidence: 0.95,
+                    matchesForm: true,
+                    confirmedByInvestor: true,
+                  },
+                ]
+              : [
+                  {
+                    key: "sourceOfFunds",
+                    label: { pt: "Origem dos Recursos", en: "Source of Funds" },
+                    value: "[ILEGÍVEL — COMPROVANTE INCOMPLETO]",
+                    valueLocalized: {
+                      pt: "[ILEGÍVEL — COMPROVANTE INCOMPLETO]",
+                      en: "[UNREADABLE — INCOMPLETE PROOF]",
+                    },
+                    confidence: 0.25,
+                    matchesForm: false,
+                    confirmedByInvestor: false,
+                  },
+                ]
+            : category === "contract"
+              ? [
+                  {
+                    key: "w8ben",
+                    label: { pt: "Status Fiscal", en: "Tax Status" },
+                    value: `Non-U.S. Beneficial Owner (${input.investorForm.taxResidencyCountry || "Brasil"})`,
+                    valueLocalized: {
+                      pt: `Non-U.S. Beneficial Owner (${input.investorForm.taxResidencyCountry || "Brasil"})`,
+                      en: `Non-U.S. Beneficial Owner (${input.investorForm.taxResidencyCountry === "Brasil" ? "Brazil" : input.investorForm.taxResidencyCountry || "Brazil"})`,
+                    },
+                    confidence: input.simulateGoodQuality ? 1.0 : 0.3,
+                    matchesForm: input.simulateGoodQuality,
+                    confirmedByInvestor: input.simulateGoodQuality,
+                  },
+                ]
+              : input.simulateGoodQuality
+                ? [
+                    {
+                      key: "fullName",
+                      label: { pt: "Nome Completo", en: "Full Name" },
+                      value: input.investorForm.fullName || profileId,
+                      confidence: 0.97,
+                      matchesForm: true,
+                      confirmedByInvestor: true,
+                    },
+                    ...(input.investorForm.cpf
+                      ? [
+                          {
+                            key: "cpf",
+                            label: { pt: "CPF", en: "Tax ID (CPF)" },
+                            value: input.investorForm.cpf,
+                            confidence: 0.97,
+                            matchesForm: true,
+                            confirmedByInvestor: true,
+                          },
+                        ]
+                      : []),
+                  ]
+                : [
+                    {
+                      key: "fullName",
+                      label: { pt: "Nome Completo", en: "Full Name" },
+                      value: "[ILEGÍVEL — REFLEXO OU CORTE]",
+                      valueLocalized: {
+                        pt: "[ILEGÍVEL — REFLEXO OU CORTE]",
+                        en: "[UNREADABLE — GLARE OR CROP]",
+                      },
+                      confidence: 0.24,
+                      matchesForm: false,
+                      confirmedByInvestor: false,
+                    },
+                  ];
+
+    const hasAddressMismatch =
+      category === "proof_of_address" &&
+      input.simulateGoodQuality &&
+      extractedFields.some((f) => f.key === "street" && !f.matchesForm);
 
     const newVersion: VaultDocumentVersion = {
       versionId: `${doc.documentId}-v${nextVersionNumber}`,
@@ -283,18 +387,22 @@ export function appendDocumentVersion(
       qualityScore: input.ocrConfidence ?? (input.simulateGoodQuality ? 0.96 : 0.31),
       rejectionReason: input.simulateGoodQuality
         ? undefined
-        : {
-            pt: "Não conseguimos ler o endereço. Envie novamente o comprovante completo.",
-            en: "We could not read the address. Please re-upload the complete bill.",
-          },
+        : (req?.defaultRejectionReason ?? {
+            pt: "Não foi possível validar o documento enviado. Envie uma foto nítida e completa.",
+            en: "Could not validate the uploaded document. Please re-upload a clear, complete file.",
+          }),
       resubmissionHint: input.simulateGoodQuality
         ? undefined
-        : {
-            pt: "Mostre os 4 cantos do comprovante com boa iluminação.",
-            en: "Show all 4 corners of the bill in good lighting.",
-          },
+        : (req?.resubmissionInstruction ?? {
+            pt: "Mostre os 4 cantos do documento com boa iluminação.",
+            en: "Show all 4 corners of the document in good lighting.",
+          }),
       extractedFields,
-      syntheticPreviewKind: input.simulateGoodQuality ? "address_valid" : "address_cropped",
+      syntheticPreviewKind: resolveSyntheticPreviewKind(
+        category,
+        input.simulateGoodQuality,
+        hasAddressMismatch,
+      ),
       sha256,
     };
 
@@ -334,12 +442,12 @@ export function searchVaultNaturalLanguage(
 
   const latestOf = (cat: DocumentCategory) => {
     const doc = docs.find((d) => d.category === cat);
-    if (!doc) return null;
+    if (!doc || doc.versions.length === 0) return null;
     return { doc, latest: doc.versions[doc.versions.length - 1] };
   };
 
   // 1. Address query
-  if (/(endereco|address|cep|mora|residencia|rua|cidade)/.test(q)) {
+  if (/(endereco|address|\bcep\b|\bmora\b|residencia|\brua\b|cidade)/.test(q)) {
     const ref = latestOf("proof_of_address");
     if (!ref) {
       return {
@@ -411,21 +519,21 @@ export function searchVaultNaturalLanguage(
           alerts.length === 0
             ? `Todos os ${checklist.length} documentos obrigatórios estão válidos e verificados.${
                 multiVersion.length > 0
-                  ? ` Histórico preservado com múltiplas versões em: ${multiVersion.map((d) => `${d.category} (v1→v${d.currentVersion})`).join(", ")}.`
+                  ? ` Histórico preservado com múltiplas versões em: ${multiVersion.map((d) => `${CATEGORY_LABELS[d.category].pt} (v1→v${d.currentVersion})`).join(", ")}.`
                   : ""
               }`
             : `Encontrados ${alerts.length} ponto(s) de atenção no cofre: ${alerts
-                .map((a) => `${a.title.pt} [${a.state}]: ${a.note.pt}`)
+                .map((a) => `${a.title.pt} [${CHECKLIST_STATE_LABELS[a.state].pt}]: ${a.note.pt}`)
                 .join(" | ")}`,
         en:
           alerts.length === 0
             ? `All ${checklist.length} required documents are valid and verified.${
                 multiVersion.length > 0
-                  ? ` Multi-version history preserved in: ${multiVersion.map((d) => `${d.category} (v1→v${d.currentVersion})`).join(", ")}.`
+                  ? ` Multi-version history preserved in: ${multiVersion.map((d) => `${CATEGORY_LABELS[d.category].en} (v1→v${d.currentVersion})`).join(", ")}.`
                   : ""
               }`
             : `Found ${alerts.length} vault alert(s): ${alerts
-                .map((a) => `${a.title.en} [${a.state}]: ${a.note.en}`)
+                .map((a) => `${a.title.en} [${CHECKLIST_STATE_LABELS[a.state].en}]: ${a.note.en}`)
                 .join(" | ")}`,
       },
       citations: citations.slice(0, 5),
@@ -433,13 +541,13 @@ export function searchVaultNaturalLanguage(
   }
 
   // 3. Identity / CPF / Name query
-  if (/(cpf|nome|identidade|cnh|rg|passaporte|nascimento|name|id|birth)/.test(q)) {
+  if (/(\bcpf\b|\bnome\b|identidade|\bcnh\b|\brg\b|passaporte|nascimento|\bname\b|\bbirth\b|\bid\b)/.test(q)) {
     const ref = latestOf("identity");
     if (!ref) {
       return {
         query: rawQuery,
         answered: false,
-        answer: { pt: "Documento de identidade não encontrado.", en: "Identity document not found." },
+        answer: { pt: "Documento de identidade não encontrado no cofre.", en: "Identity document not found in the vault." },
         citations: [],
       };
     }
@@ -464,8 +572,8 @@ export function searchVaultNaturalLanguage(
     };
   }
 
-  // 4. Source of funds / Tax / W-8BEN query
-  if (/(origem|recurso|renda|salario|dividendo|imovel|fiscal|w-?8|source|funds|tax|income)/.test(q)) {
+  // 4. Source of funds / Tax / W-8BEN / Deposit query
+  if (/(origem|recurso|renda|salario|dividendo|imovel|fiscal|w-?8|source|funds|tax|income|aporte|deposito|deposit|amount|usd|dolar)/.test(q)) {
     const taxRef = latestOf("tax_origin");
     const contractRef = latestOf("contract");
     const citations: VaultSearchCitation[] = [];
@@ -487,12 +595,131 @@ export function searchVaultNaturalLanguage(
         excerpt: contractRef.latest.extractedFields.map((f) => f.value).join(" · "),
       });
     }
+    const usdPt = `US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("pt-BR")}`;
+    const usdEn = `US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("en-US")}`;
     return {
       query: rawQuery,
-      answered: citations.length > 0,
+      answered: true,
       answer: {
-        pt: `Origem declarada: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Aporte estimado: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("pt-BR")} · Status fiscal: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
-        en: `Declared source: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.en ?? taxRef?.latest.extractedFields[0]?.value ?? "N/A"} · Estimated deposit: US$ ${investorCase.form.estimatedInitialDepositUsd.toLocaleString("en-US")} · Tax status: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.en ?? contractRef?.latest.extractedFields[0]?.value ?? "N/A"}.`,
+        pt: `Origem declarada: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? taxRef?.latest.extractedFields[0]?.value ?? SOURCE_OF_FUNDS_LABELS[investorCase.form.sourceOfFunds].pt} · Faixa de renda: ${INCOME_BAND_LABELS[investorCase.form.monthlyIncomeBand].pt} · Aporte inicial estimado: ${usdPt} · Status fiscal: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.pt ?? contractRef?.latest.extractedFields[0]?.value ?? "Pendente"}.`,
+        en: `Declared source: ${taxRef?.latest.extractedFields[0]?.valueLocalized?.en ?? taxRef?.latest.extractedFields[0]?.value ?? SOURCE_OF_FUNDS_LABELS[investorCase.form.sourceOfFunds].en} · Income band: ${INCOME_BAND_LABELS[investorCase.form.monthlyIncomeBand].en} · Estimated initial deposit: ${usdEn} · Tax status: ${contractRef?.latest.extractedFields[0]?.valueLocalized?.en ?? contractRef?.latest.extractedFields[0]?.value ?? "Pending"}.`,
+      },
+      citations,
+    };
+  }
+
+  // 5. Email / Contact query
+  if (/(email|e-mail|contato|contact|correio)/.test(q)) {
+    const idRef = latestOf("identity");
+    const citations: VaultSearchCitation[] = idRef
+      ? [
+          {
+            documentId: idRef.doc.documentId,
+            fileName: idRef.latest.fileName,
+            category: "identity",
+            version: idRef.latest.version,
+            excerpt: `email="${investorCase.form.email || "N/A"}" (declarado na ficha)`,
+          },
+        ]
+      : [];
+    return {
+      query: rawQuery,
+      answered: Boolean(investorCase.form.email),
+      answer: {
+        pt: investorCase.form.email
+          ? `E-mail informado na ficha cadastral: ${investorCase.form.email}. Nota PAUSE: validação de formato foi executada, mas titularidade real do e-mail não é verificada nesta demo.`
+          : "Nenhum e-mail foi informado na ficha cadastral ainda.",
+        en: investorCase.form.email
+          ? `Email declared on the onboarding form: ${investorCase.form.email}. PAUSE note: format validation passed, but real inbox ownership is not verified in this demo.`
+          : "No email has been entered on the onboarding form yet.",
+      },
+      citations,
+    };
+  }
+
+  // 6. PEP / Alerts / Risk / Divergence query
+  if (/(\bpep\b|politic|sanc|alerta|\brisco\b|\brisk\b|divergen|homonim|\bmedia\b|\bmidia\b)/.test(q)) {
+    const addrRef = latestOf("proof_of_address");
+    const taxRef = latestOf("tax_origin");
+    const hasMismatch = addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false;
+    const highDeposit = investorCase.form.estimatedInitialDepositUsd >= 50000;
+    const citations: VaultSearchCitation[] = [];
+    if (addrRef) {
+      citations.push({
+        documentId: addrRef.doc.documentId,
+        fileName: addrRef.latest.fileName,
+        category: "proof_of_address",
+        version: addrRef.latest.version,
+        excerpt: hasMismatch ? "divergência de endereço detectada" : `status=${addrRef.latest.status}`,
+      });
+    }
+    if (taxRef) {
+      citations.push({
+        documentId: taxRef.doc.documentId,
+        fileName: taxRef.latest.fileName,
+        category: "tax_origin",
+        version: taxRef.latest.version,
+        excerpt: `deposit=US$${investorCase.form.estimatedInitialDepositUsd} · pepSelfDeclared=${investorCase.form.pepSelfDeclared}`,
+      });
+    }
+    return {
+      query: rawQuery,
+      answered: true,
+      answer: {
+        pt: `PEP autodeclarado: ${investorCase.form.pepSelfDeclared ? "Sim" : "Não"} · Divergência de endereço no cofre: ${hasMismatch ? "Sim (exige revisão humana)" : "Não"} · Aporte elevado (>= US$ 50 mil): ${highDeposit ? "Sim" : "Não"}.${investorCase.divergenceExplanation ? ` Justificativa do investidor registrada (${investorCase.divergenceExplanation.kind === "two_residences" ? "duas residências" : "mudança recente"}).` : ""}`,
+        en: `Self-declared PEP: ${investorCase.form.pepSelfDeclared ? "Yes" : "No"} · Vault address mismatch: ${hasMismatch ? "Yes (requires human review)" : "No"} · High deposit (>= US$ 50k): ${highDeposit ? "Yes" : "No"}.${investorCase.divergenceExplanation ? ` Investor explanation on file (${investorCase.divergenceExplanation.kind === "two_residences" ? "two residences" : "moved recently"}).` : ""}`,
+      },
+      citations,
+    };
+  }
+
+  // 7. Case status / Human decision / Overview & general documents summary
+  if (/(status|situacao|estado|etapa|andamento|aprovad|recusad|decisao|decision|stage|approved|resumo|geral|todos|documentos|overview|summary|checklist)/.test(q)) {
+    const statusMap: Record<InvestorCase["status"], Record<Locale, string>> = {
+      draft: { pt: "Rascunho", en: "Draft" },
+      submitted: { pt: "Enviado", en: "Submitted" },
+      under_review: { pt: "Em análise humana", en: "Under human review" },
+      action_required: { pt: "Pendência recuperável", en: "Action required" },
+      approved: { pt: "Aprovado (Passaporte SD-JWT elegível)", en: "Approved (SD-JWT Passport eligible)" },
+      rejected: { pt: "Recusado", en: "Rejected" },
+    };
+    const openReqs = (investorCase.resubmissionRequests ?? []).filter((r) => !r.resolved).length;
+    const summaryPt = docs
+      .map((d) => {
+        const lv = d.versions[d.versions.length - 1];
+        return lv
+          ? `${CATEGORY_LABELS[d.category].pt}: v${lv.version} (${DOC_STATUS_LABELS[lv.status].pt})`
+          : `${CATEGORY_LABELS[d.category].pt}: pendente`;
+      })
+      .join(" · ");
+    const summaryEn = docs
+      .map((d) => {
+        const lv = d.versions[d.versions.length - 1];
+        return lv
+          ? `${CATEGORY_LABELS[d.category].en}: v${lv.version} (${DOC_STATUS_LABELS[lv.status].en})`
+          : `${CATEGORY_LABELS[d.category].en}: missing`;
+      })
+      .join(" · ");
+    const citations: VaultSearchCitation[] = docs
+      .map((d) => {
+        const lv = d.versions[d.versions.length - 1];
+        if (!lv) return null;
+        return {
+          documentId: d.documentId,
+          fileName: lv.fileName,
+          category: d.category,
+          version: lv.version,
+          excerpt: `v${lv.version} · ${lv.status}`,
+        };
+      })
+      .filter((c): c is VaultSearchCitation => c !== null);
+
+    return {
+      query: rawQuery,
+      answered: true,
+      answer: {
+        pt: `Status do caso ${investorCase.code}: ${statusMap[investorCase.status].pt} (etapa ${investorCase.currentStep}/6${openReqs > 0 ? `, ${openReqs} pedido(s) de reenvio aberto(s)` : ""}). Documentos: ${summaryPt}.`,
+        en: `Case ${investorCase.code} status: ${statusMap[investorCase.status].en} (step ${investorCase.currentStep}/6${openReqs > 0 ? `, ${openReqs} open resubmission request(s)` : ""}). Documents: ${summaryEn}.`,
       },
       citations,
     };
@@ -503,8 +730,8 @@ export function searchVaultNaturalLanguage(
     query: rawQuery,
     answered: false,
     answer: {
-      pt: "Não encontrei evidência direta nos documentos do cofre para responder a essa pergunta com segurança. Tente consultar endereço, CPF/identidade, origem dos recursos, W-8BEN ou documentos pendentes/vencidos.",
-      en: "No direct evidence in the document vault to answer this safely. Try asking about address, ID/CPF, source of funds, W-8BEN, or pending/expiring documents.",
+      pt: "Não encontrei evidência direta nos documentos do cofre para responder a essa pergunta com segurança. Tente consultar endereço, CPF/identidade, e-mail, origem dos recursos/aporte, PEP/alertas, status do caso ou documentos pendentes.",
+      en: "No direct evidence in the document vault to answer this safely. Try asking about address, ID/CPF, email, source of funds/deposit, PEP/alerts, case status, or pending documents.",
     },
     citations: [],
   };

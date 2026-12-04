@@ -6,6 +6,7 @@ import type {
   VerificationSeparation,
   VaultDocument,
 } from "./types";
+import { validateInvestorForm } from "./validators";
 
 export const DOCUMENT_MATRIX: DocumentRequirement[] = [
   {
@@ -161,14 +162,20 @@ export function computeVerificationSeparation(
   form: InvestorCase["form"],
   documents: VaultDocument[],
 ): VerificationSeparation {
+  const formIssues = validateInvestorForm(form);
+  const fieldValidationPassed = formIssues.length === 0;
   const idDoc = documents.find((d) => d.category === "identity");
   const addrDoc = documents.find((d) => d.category === "proof_of_address");
   const idLatest = idDoc?.versions[idDoc.versions.length - 1];
   const addrLatest = addrDoc?.versions[addrDoc.versions.length - 1];
 
+  const addressMissing = !addrLatest;
+  const idMissing = !idLatest;
   const addressRejected = addrLatest?.status === "rejected";
+  const idRejected = idLatest?.status === "rejected";
   const addressMismatch =
     !addressRejected &&
+    !addressMissing &&
     (addrLatest?.extractedFields.some((f) => f.key === "street" && !f.matchesForm) ?? false);
   const highDeposit = form.estimatedInitialDepositUsd >= 50000;
 
@@ -181,10 +188,20 @@ export function computeVerificationSeparation(
           pt: "Validação matemática de CPF, CEP e maioridade",
           en: "Mathematical CPF, CEP, and legal-age validation",
         },
-        passed: true,
+        passed: fieldValidationPassed,
         detail: {
-          pt: "Formato e dígitos verificadores conferidos automaticamente (não substitui prova de identidade).",
-          en: "Format and check digits verified automatically (does not replace identity proof).",
+          pt: fieldValidationPassed
+            ? "Formato e dígitos verificadores conferidos automaticamente (não substitui prova de identidade)."
+            : `Pendência em ${formIssues.length} campo(s): ${formIssues
+                .slice(0, 2)
+                .map((i) => i.message.pt)
+                .join(" ")}`,
+          en: fieldValidationPassed
+            ? "Format and check digits verified automatically (does not replace identity proof)."
+            : `${formIssues.length} field validation issue(s): ${formIssues
+                .slice(0, 2)
+                .map((i) => i.message.en)
+                .join(" ")}`,
         },
       },
       {
@@ -196,12 +213,16 @@ export function computeVerificationSeparation(
         },
         passed: idLatest?.status === "ocr_verified",
         detail: {
-          pt: idLatest
-            ? `Score de nitidez ${Math.round(idLatest.qualityScore * 100)}% — campos extraídos e confirmados.`
-            : "Documento pendente de envio.",
-          en: idLatest
-            ? `Clarity score ${Math.round(idLatest.qualityScore * 100)}% — fields extracted and confirmed.`
-            : "Document pending upload.",
+          pt: idRejected
+            ? idLatest.rejectionReason?.pt ?? "Documento de identidade rejeitado — reenvio necessário."
+            : idLatest
+              ? `Score de nitidez ${Math.round(idLatest.qualityScore * 100)}% — campos extraídos e confirmados.`
+              : "Documento pendente de envio.",
+          en: idRejected
+            ? idLatest.rejectionReason?.en ?? "Photo ID rejected — re-upload required."
+            : idLatest
+              ? `Clarity score ${Math.round(idLatest.qualityScore * 100)}% — fields extracted and confirmed.`
+              : "Document pending upload.",
         },
       },
       {
@@ -232,18 +253,32 @@ export function computeVerificationSeparation(
           pt: "Cruzamento automático: ficha vs. documentos extraídos",
           en: "Automated cross-check: form vs. extracted documents",
         },
-        passed: !addressMismatch && !addressRejected,
+        passed:
+          fieldValidationPassed &&
+          !idMissing &&
+          !idRejected &&
+          !addressMissing &&
+          !addressMismatch &&
+          !addressRejected,
         detail: {
-          pt: addressMismatch
-            ? "Divergência detectada entre o endereço digitado na ficha e o comprovante enviado."
-            : addressRejected
-              ? "Cruzamento pendente até recebimento de comprovante legível."
-              : "Nome, CPF e endereço coincidem entre ficha e documentos.",
-          en: addressMismatch
-            ? "Mismatch detected between form address and uploaded utility bill."
-            : addressRejected
-              ? "Cross-check paused until a legible bill is uploaded."
-              : "Name, tax ID, and address match across form and documents.",
+          pt: !fieldValidationPassed
+            ? "Preencha os campos obrigatórios da ficha para concluir o cruzamento."
+            : idMissing || addressMissing
+              ? "Cruzamento pendente até envio dos documentos obrigatórios."
+              : addressMismatch
+                ? "Divergência detectada entre o endereço digitado na ficha e o comprovante enviado."
+                : addressRejected || idRejected
+                  ? "Cruzamento pendente até recebimento de documento legível."
+                  : "Nome, CPF e endereço coincidem entre ficha e documentos.",
+          en: !fieldValidationPassed
+            ? "Complete required form fields before automated cross-check."
+            : idMissing || addressMissing
+              ? "Cross-check paused until required documents are uploaded."
+              : addressMismatch
+                ? "Mismatch detected between form address and uploaded utility bill."
+                : addressRejected || idRejected
+                  ? "Cross-check paused until a legible document is uploaded."
+                  : "Name, tax ID, and address match across form and documents.",
         },
       },
     ],
@@ -282,11 +317,66 @@ export function computeVerificationSeparation(
   };
 }
 
+export function createBlankInvestorCase(): InvestorCase {
+  const nowIso = new Date().toISOString();
+  const blankForm: InvestorCase["form"] = {
+    fullName: "",
+    cpf: "",
+    birthDate: "",
+    email: "",
+    cep: "",
+    street: "",
+    city: "",
+    state: "",
+    taxResidencyCountry: "Brasil",
+    sourceOfFunds: "salary",
+    monthlyIncomeBand: "10k_to_30k",
+    estimatedInitialDepositUsd: 1000,
+    pepSelfDeclared: false,
+    acceptedTerms: false,
+    understoodEnglishTerms: false,
+  };
+
+  const emptyDocs: VaultDocument[] = [
+    { documentId: "doc-t4-id", profileId: "TESTE-004", category: "identity", currentVersion: 0, versions: [] },
+    { documentId: "doc-t4-addr", profileId: "TESTE-004", category: "proof_of_address", currentVersion: 0, versions: [] },
+    { documentId: "doc-t4-tax", profileId: "TESTE-004", category: "tax_origin", currentVersion: 0, versions: [] },
+    { documentId: "doc-t4-contract", profileId: "TESTE-004", category: "contract", currentVersion: 0, versions: [] },
+  ];
+
+  return {
+    profileId: "TESTE-004",
+    code: "TESTE-004",
+    syntheticTag: "FICTÍCIO",
+    scenarioBadge: {
+      pt: "Novo Cadastro do Zero",
+      en: "New Onboarding from Scratch",
+    },
+    scenarioDescription: {
+      pt: "Cadastro limpo criado sob demanda para testar CPF Mod-11, CEP real (ViaCEP), OCR local e fluxo completo.",
+      en: "Clean blank case created on demand to test Mod-11 CPF, live ViaCEP lookup, local OCR, and full review flow.",
+    },
+    status: "draft",
+    currentStep: 1,
+    form: blankForm,
+    documents: emptyDocs,
+    metrics: {
+      activeUserSeconds: 0,
+      simulatedReviewWaitSeconds: 60,
+      startedAt: nowIso,
+      lastSavedAt: nowIso,
+    },
+    verificationSeparation: computeVerificationSeparation(blankForm, emptyDocs),
+  };
+}
+
 export function createSyntheticCases(): Record<string, InvestorCase> {
-  const now = "2026-11-29T07:30:00.000Z";
-  const in60Days = "2027-01-28T07:30:00.000Z";
-  const in12Days = "2026-12-11T07:30:00.000Z";
-  const in3Years = "2029-11-29T07:30:00.000Z";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const baseMs = Date.now();
+  const now = new Date(baseMs - 2 * 60 * 60 * 1000).toISOString();
+  const in60Days = new Date(baseMs + 60 * DAY_MS).toISOString();
+  const in12Days = new Date(baseMs + 12 * DAY_MS).toISOString();
+  const in3Years = new Date(baseMs + 365 * 3 * DAY_MS).toISOString();
 
   // 1. TESTE-001 — Clean Happy Path (< 2 min)
   const form1: InvestorCase["form"] = {
@@ -829,7 +919,7 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
       documents: docs1,
       metrics: {
         activeUserSeconds: 112,
-        simulatedReviewWaitSeconds: 4,
+        simulatedReviewWaitSeconds: 240,
         startedAt: now,
         lastSavedAt: now,
       },
@@ -853,7 +943,7 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
       documents: docs2,
       metrics: {
         activeUserSeconds: 138,
-        simulatedReviewWaitSeconds: 6,
+        simulatedReviewWaitSeconds: 2280,
         startedAt: now,
         lastSavedAt: now,
       },
@@ -877,7 +967,7 @@ export function createSyntheticCases(): Record<string, InvestorCase> {
       documents: docs3,
       metrics: {
         activeUserSeconds: 164,
-        simulatedReviewWaitSeconds: 9,
+        simulatedReviewWaitSeconds: 8040,
         startedAt: now,
         lastSavedAt: now,
       },
