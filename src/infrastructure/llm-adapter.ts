@@ -82,6 +82,7 @@ async function callGeminiOnce(
   prompt: string,
   responseSchema: Record<string, unknown> | undefined,
   includeThinkingConfig: boolean,
+  timeoutMs: number,
 ): Promise<{ status: number; data: unknown | null }> {
   const generationConfig: Record<string, unknown> = {
     temperature: 0.2,
@@ -101,7 +102,7 @@ async function callGeminiOnce(
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      signal: AbortSignal.timeout(9500),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig,
@@ -128,6 +129,7 @@ async function callGeminiOnce(
 async function callJsonLlm(
   prompt: string,
   geminiSchema?: Record<string, unknown>,
+  timeoutMs = 4500,
 ): Promise<unknown | null> {
   const provider = getConfiguredLlmProvider();
   if (provider === "none") {
@@ -140,18 +142,25 @@ async function callJsonLlm(
       const apiKey = process.env.GEMINI_API_KEY!.trim();
       const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 
-      let attempt = await callGeminiOnce(apiKey, primaryModel, prompt, geminiSchema, true);
+      let attempt = await callGeminiOnce(apiKey, primaryModel, prompt, geminiSchema, true, timeoutMs);
       // If a Gemini endpoint rejects thinkingConfig/responseSchema with 400, retry cleanly without them.
       if (attempt.status === 400) {
-        attempt = await callGeminiOnce(apiKey, primaryModel, prompt, undefined, false);
+        attempt = await callGeminiOnce(apiKey, primaryModel, prompt, undefined, false, timeoutMs);
       }
       // If primary model is unavailable/rate-limited (404/429), fall back to lighter Gemini Flash variants.
       if (attempt.status === 404 || attempt.status === 429) {
-        const fallbacks = ["gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
+        const fallbacks = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
           (m) => m.toLowerCase() !== primaryModel.toLowerCase(),
         );
         for (const fallbackModel of fallbacks) {
-          attempt = await callGeminiOnce(apiKey, fallbackModel, prompt, geminiSchema, true);
+          attempt = await callGeminiOnce(
+            apiKey,
+            fallbackModel,
+            prompt,
+            geminiSchema,
+            true,
+            timeoutMs,
+          );
           if (attempt.status === 200 && attempt.data) break;
         }
       }
@@ -176,7 +185,7 @@ async function callJsonLlm(
         "content-type": "application/json",
         authorization: `Bearer ${apiKey}`,
       },
-      signal: AbortSignal.timeout(9500),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         temperature: 0.2,
@@ -269,6 +278,9 @@ export async function maybeEnrichVaultSearch(
   query: string,
   baseResult: VaultSearchResponse,
 ): Promise<VaultSearchResponse> {
+  // Fast path: when deterministic Vault search already resolved a grounded answer with citations
+  // (e.g., address, CPF, email, pending docs, deposit), return immediately without blocking on external LLM latency.
+  if (baseResult.answered && baseResult.citations.length > 0) return baseResult;
   if (getConfiguredLlmProvider() === "none") return baseResult;
 
   const caseContext = {
@@ -320,7 +332,7 @@ Rules:
 2. Cite document version (e.g., v1, v2) and populate citedCategories with the relevant document categories used.
 3. If the answer is NOT in the Vault/case context (e.g., stock prices, weather, investment advice), set answered=false, citedCategories=[], and abstain honestly in both PT and EN.`;
 
-  const raw = await callJsonLlm(prompt, GEMINI_VAULT_SCHEMA);
+  const raw = await callJsonLlm(prompt, GEMINI_VAULT_SCHEMA, 3500);
   const parsed = LlmVaultAnswerSchema.safeParse(raw);
   if (!parsed.success) {
     if (raw) lastLlmDiagnostic = "schema_mismatch";
