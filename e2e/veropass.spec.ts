@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 async function selectDemoProfile(page: Page, code: "TESTE-001" | "TESTE-002" | "TESTE-003") {
@@ -409,5 +411,311 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     const traceText = await page.locator("main").innerText();
     expect(traceText).not.toContain("Base Pública Sanções");
     expect(traceText).not.toContain("Monitoramento de Mídia");
+  });
+
+  test("9. D-4 Rubric & Bloco 2 WOW: Progress/Matrix modal, Queue KPIs & search, Analyst separation/previews, Passport QR & Tamper Proof", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // Progress bar + dynamic estimated time remaining + Data & Document Matrix modal
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await expect(page.getByTestId("onboarding-est-remaining")).toContainText("~");
+    await page.getByTestId("open-data-matrix-modal").click();
+    const matrixModal = page.getByTestId("data-document-matrix-modal");
+    await expect(matrixModal).toBeVisible();
+    await expect(matrixModal).toContainText("Matriz de Dados & Documentos");
+    await page.keyboard.press("Escape");
+    await expect(matrixModal).toHaveCount(0);
+
+    // Case Queue KPIs, realistic wait durations (2h 14min / 38 min / 4 min), and live text search
+    await page.getByRole("button", { name: /Fila de casos/ }).click();
+    await expect(page.getByTestId("queue-kpi-strip")).toBeVisible();
+    await expect(page.getByTestId("queue-row-TESTE-003")).toContainText("2h 14min");
+    await expect(page.getByTestId("queue-row-TESTE-002")).toContainText("38 min");
+    await expect(page.getByTestId("queue-row-TESTE-001")).toContainText("4 min");
+
+    await page.getByTestId("queue-search-input").fill("Mariana");
+    await expect(page.locator('[data-testid^="queue-row-"]')).toHaveCount(1);
+    await expect(page.getByTestId("queue-row-TESTE-001")).toBeVisible();
+    await page.getByTestId("queue-search-input").fill("");
+    await expect(page.locator('[data-testid^="queue-row-"]')).toHaveCount(3);
+
+    // Analyst Console: Automático vs. Revisão Humana + Inline Document Previews + Export Dossier
+    await page.getByTestId("queue-row-TESTE-003").click();
+    await expect(page.getByTestId("analyst-verification-separation")).toBeVisible();
+    await expect(page.getByTestId("analyst-inline-doc-previews")).toBeVisible();
+    await expect(page.getByTestId("export-dossier-json")).toBeVisible();
+
+    // Approve TESTE-001 -> Passport QR Code SVG + Copy SD-JWT + Negative Tamper Proof
+    await selectDemoProfile(page, "TESTE-001");
+    await expect(page.locator("header").getByText("Mariana Costa Silva")).toBeVisible();
+    await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
+
+    await expect(page.getByTestId("passport-qr-block")).toBeVisible();
+    await expect(page.getByTestId("copy-sd-jwt-btn")).toBeVisible();
+
+    // Live cryptographic rejection when tampering Ed25519 signature
+    await page.getByTestId("tamper-signature-btn").click();
+    await expect(page.getByTestId("tamper-rejection-banner")).toContainText(
+      "ASSINATURA ED25519 INVÁLIDA",
+    );
+
+    // Live cryptographic rejection when tampering _sd disclosure
+    await page.getByTestId("tamper-disclosure-btn").click();
+    await expect(page.getByTestId("tamper-rejection-banner")).toContainText(
+      "DIGEST _SD NÃO ASSINADO",
+    );
+  });
+
+  test("10. Functional Resume URL, Direct Step-3 Recovery, Blank TESTE-004 Guard & WCAG AA Contrast (Dark + Light)", async ({
+    page,
+  }) => {
+    // 1. Resume-later URL opens directly at requested profile & step 4
+    await page.goto("/?profile=TESTE-001&step=4");
+    await expect(page.getByRole("heading", { name: "4. Origem & Perfil" })).toBeVisible();
+
+    // 2. TESTE-002 "Reenviar agora" from Status navigates directly to Step 3 (Documentos & OCR)
+    await selectDemoProfile(page, "TESTE-002");
+    await page.getByRole("button", { name: "Acompanhamento", exact: true }).click();
+    await page.getByRole("button", { name: "Reenviar agora", exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "3. Documentos & OCR" })).toBeVisible();
+
+    // 3. On-demand "+ Novo Cadastro do Zero (TESTE-004)" blocks invalid advance on Step 1
+    await page.getByTestId("start-blank-onboarding").click();
+    await expect(page.getByRole("heading", { name: "1. Identidade" })).toBeVisible();
+    await expect(page.locator("#vp-fullname")).toHaveValue("");
+
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    // Must stay on Step 1 and surface alert
+    await expect(page.getByRole("heading", { name: "1. Identidade" })).toBeVisible();
+    await expect(page.getByRole("alert").first()).toBeVisible();
+
+    // Fill valid identity -> advances cleanly to Step 2
+    await page.locator("#vp-fullname").fill("Lucas Demo Investidor");
+    await page.locator("#vp-cpf").fill("52998224725");
+    await page.locator("#vp-birth").fill("1995-04-10");
+    await page.locator("#vp-email").fill("lucas.demo@ficticio.veropass.demo");
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "2. Endereço" })).toBeVisible();
+
+    // 4. Verify live WCAG AA contrast ratios (>= 4.5:1) in BOTH Dark and Light themes
+    const measureThemeContrast = async () =>
+      page.evaluate(() => {
+        const parseHex = (hex: string) => {
+          let clean = hex.trim().replace("#", "");
+          if (clean.length === 3) {
+            clean = clean
+              .split("")
+              .map((ch) => ch + ch)
+              .join("");
+          }
+          const n = parseInt(clean, 16);
+          return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+        };
+        const lum = ([r, g, b]: number[]) => {
+          const f = (v: number) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const ratio = (a: string, b: string) => {
+          const l1 = lum(parseHex(a));
+          const l2 = lum(parseHex(b));
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        const cs = getComputedStyle(document.documentElement);
+        const bg = cs.getPropertyValue("--vp-bg");
+        const surface = cs.getPropertyValue("--vp-surface");
+        const text = cs.getPropertyValue("--vp-text");
+        const muted = cs.getPropertyValue("--vp-text-muted");
+        const faint = cs.getPropertyValue("--vp-text-faint");
+        const accent = cs.getPropertyValue("--vp-accent");
+        const accentFg = cs.getPropertyValue("--vp-accent-fg");
+        const warn = cs.getPropertyValue("--vp-warn");
+        const warnFg = cs.getPropertyValue("--vp-warn-fg");
+        const borderStrong = cs.getPropertyValue("--vp-border-strong");
+        return {
+          textOnSurface: ratio(text, surface),
+          mutedOnSurface: ratio(muted, surface),
+          faintOnSurface: ratio(faint, surface),
+          accentBtn: ratio(accentFg, accent),
+          warnBtn: ratio(warnFg, warn),
+          borderStrongOnSurface: ratio(borderStrong, surface),
+          bgOnSurfaceDistinct: bg.trim() !== surface.trim(),
+        };
+      });
+
+    // Dark Mode contrast checks
+    const dark = await measureThemeContrast();
+    expect(dark.textOnSurface).toBeGreaterThanOrEqual(12);
+    expect(dark.mutedOnSurface).toBeGreaterThanOrEqual(4.5);
+    expect(dark.faintOnSurface).toBeGreaterThanOrEqual(4.5);
+    expect(dark.accentBtn).toBeGreaterThanOrEqual(4.5);
+    expect(dark.warnBtn).toBeGreaterThanOrEqual(4.5);
+    expect(dark.borderStrongOnSurface).toBeGreaterThanOrEqual(3.0);
+    expect(dark.bgOnSurfaceDistinct).toBe(true);
+
+    // Light Mode contrast checks
+    await page.getByTestId("theme-toggle-desktop").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    const light = await measureThemeContrast();
+    expect(light.textOnSurface).toBeGreaterThanOrEqual(12);
+    expect(light.mutedOnSurface).toBeGreaterThanOrEqual(4.5);
+    expect(light.faintOnSurface).toBeGreaterThanOrEqual(4.5);
+    expect(light.accentBtn).toBeGreaterThanOrEqual(4.5);
+    expect(light.warnBtn).toBeGreaterThanOrEqual(4.5);
+    expect(light.borderStrongOnSurface).toBeGreaterThanOrEqual(3.0);
+    expect(light.bgOnSurfaceDistinct).toBe(true);
+  });
+
+  test("11. Full TESTE-004 lifecycle (ViaCEP + real PNG OCR thumbnail + <8KB header + Dossier JSON + Passport) & Step-3 stay-put + auto-revocation", async ({
+    page,
+  }) => {
+    let maxStateHeaderLength = 0;
+    page.on("response", (res) => {
+      const header = res.headers()["x-veropass-state"];
+      if (header && header.length > maxStateHeaderLength) {
+        maxStateHeaderLength = header.length;
+      }
+    });
+
+    // Mock live ViaCEP response for a non-cached real São Paulo CEP
+    await page.route("https://viacep.com.br/ws/04538133/json/", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          cep: "04538-133",
+          logradouro: "Avenida Brigadeiro Faria Lima",
+          bairro: "Itaim Bibi",
+          localidade: "São Paulo",
+          uf: "SP",
+        }),
+      });
+    });
+
+    await page.goto("/");
+
+    // 1. Step-3 stay-put + auto-revocation regression on TESTE-001 (currentStep === 6)
+    await page.getByRole("button", { name: "Análise do caso", exact: true }).click();
+    await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
+    await expect(page.getByTestId("veropass-digital-passport-card")).toBeVisible();
+
+    // Jump directly to Step 3 via Resume URL while activeCase.currentStep === 6 and upload a replacement
+    await page.goto("/?profile=TESTE-001&step=3");
+    await expect(page.getByRole("heading", { name: "3. Documentos & OCR" })).toBeVisible();
+    await page.getByTestId("open-capture-identity").click();
+    const t1Capture = page.getByTestId("document-capture-modal");
+    await t1Capture.getByRole("tab", { name: "Usar o celular" }).click();
+    // Real ISO 18004 SVG QR renders inside Phone tab
+    await expect(t1Capture.locator('svg[role="img"]')).toBeVisible();
+    await t1Capture.getByRole("button", { name: "Simular foto pelo celular" }).click();
+    await expect(t1Capture).toHaveCount(0);
+    // MUST stay on Step 3 (never yanked back to Step 6!)
+    await expect(page.getByRole("heading", { name: "3. Documentos & OCR" })).toBeVisible();
+
+    // Passport now displays investor-triggered automatic revocation headline (not "pelo analista")
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
+    await expect(page.getByTestId("passport-revoked-state")).toContainText(
+      "Passaporte revogado automaticamente",
+    );
+
+    // 2. Full blank TESTE-004 lifecycle
+    await page.getByTestId("start-blank-onboarding").click();
+    await expect(page.getByRole("heading", { name: "1. Identidade" })).toBeVisible();
+    await page.locator("#vp-fullname").fill("Fernanda Silva QA");
+    await page.locator("#vp-cpf").fill("52998224725");
+    await page.locator("#vp-birth").fill("1992-08-20");
+    await page.locator("#vp-email").fill("fernanda.qa@ficticio.veropass.demo");
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+
+    // Step 2: Live ViaCEP fills street, city & UF
+    await expect(page.getByRole("heading", { name: "2. Endereço" })).toBeVisible();
+    await page.locator("#vp-cep").fill("04538133");
+    await expect(page.getByTestId("cep-lookup-status")).toContainText("ViaCEP");
+    await expect(page.locator("#vp-street")).toHaveValue(/Brigadeiro Faria Lima/);
+    await expect(page.locator("#vp-city")).toHaveValue("São Paulo");
+    await expect(page.locator("#vp-state")).toHaveValue("SP");
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+
+    // Step 3: Upload real PNG sample -> Canvas thumbnail -> Confirm OCR -> visible on desktop & mobile
+    await expect(page.getByRole("heading", { name: "3. Documentos & OCR" })).toBeVisible();
+    const samplePngPath = path.join(
+      process.cwd(),
+      "public",
+      "samples",
+      "FICTICIO-comprovante-legivel.png",
+    );
+    await page.getByTestId("open-capture-proof_of_address").click();
+    await page
+      .getByTestId("document-capture-modal")
+      .locator('input[type="file"]')
+      .setInputFiles(samplePngPath);
+
+    await expect(page.getByTestId("pending-ocr-thumbnail")).toBeVisible({ timeout: 25_000 });
+    await page
+      .getByRole("button", { name: /Confirmar e salvar|Registrar tentativa rejeitada/ })
+      .click();
+    await expect(page.getByTestId("real-doc-thumbnail")).toBeVisible();
+
+    // Verify thumbnail also stays visible on mobile viewport (390x844)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("real-doc-thumbnail")).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Upload identity & tax_origin via simulated phone photo
+    for (const cat of ["identity", "tax_origin"] as const) {
+      await page.getByTestId(`open-capture-${cat}`).click();
+      const modal = page.getByTestId("document-capture-modal");
+      await modal.getByRole("tab", { name: "Usar o celular" }).click();
+      await modal.getByRole("button", { name: "Simular foto pelo celular" }).click();
+      await expect(modal).toHaveCount(0);
+    }
+
+    // Ensure client-side thumbnail was NEVER serialized into x-veropass-state (< 8 KB)
+    expect(maxStateHeaderLength).toBeGreaterThan(100);
+    expect(maxStateHeaderLength).toBeLessThan(8000);
+
+    // Step 4 -> Step 5 (accept terms -> auto-generates W-8BEN contract v1) -> Step 6 Submit
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "4. Origem & Perfil" })).toBeVisible();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "5. Termos (EN + PT)" })).toBeVisible();
+    const termBoxes = page.locator('main input[type="checkbox"]');
+    await termBoxes.nth(0).check();
+    await termBoxes.nth(1).check();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+
+    await expect(page.getByRole("heading", { name: "6. Revisar & Enviar" })).toBeVisible();
+    await expect(page.locator("main")).toContainText("W-8BEN e cláusulas compreendidas e aceitas");
+    await page.getByRole("button", { name: "Enviar para análise" }).click();
+    await expect(page.getByTestId("onboarding-submitted-card")).toBeVisible();
+
+    // Analyst Console: real thumbnail visible + JSON Dossier download valid + Approve -> Passport
+    await page.getByRole("button", { name: "Abrir análise do caso" }).click();
+    await expect(page.getByTestId("analyst-inline-doc-previews")).toBeVisible();
+    await expect(page.getByTestId("real-doc-thumbnail")).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("export-dossier-json").click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("veropass-dossier-teste-004.json");
+    const dlPath = await download.path();
+    expect(dlPath).toBeTruthy();
+    const dossierJson = JSON.parse(fs.readFileSync(dlPath!, "utf8"));
+    expect(dossierJson.case.code).toBe("TESTE-004");
+    expect(dossierJson.auditChainVerification.valid).toBe(true);
+
+    await page.getByRole("button", { name: /Aprovar & Emitir Passaporte SD-JWT/ }).click();
+    await page.getByRole("button", { name: "Passaporte", exact: true }).click();
+    await expect(page.getByTestId("veropass-digital-passport-card")).toContainText("TESTE-004");
+    await page.getByTestId("tamper-signature-btn").click();
+    await expect(page.getByTestId("tamper-rejection-banner")).toContainText(
+      "ASSINATURA ED25519 INVÁLIDA",
+    );
   });
 });

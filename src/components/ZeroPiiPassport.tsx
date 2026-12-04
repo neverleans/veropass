@@ -2,16 +2,20 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronRight,
   Code2,
+  Copy,
   ExternalLink,
   EyeOff,
   Fingerprint,
+  ShieldAlert,
   ShieldOff,
 } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
+import { QrCodeSvg } from "./QrCodeSvg";
 import { MultiCounterpartySimulator } from "./MultiCounterpartySimulator";
 import type { OnChainRegistryStatus } from "@/infrastructure/onchain-anchor";
 import type { MultiCounterpartyBundle } from "@/domain/credentials/counterparties";
@@ -26,13 +30,19 @@ import type ptDict from "@/messages/pt.json";
 
 type Dict = typeof ptDict;
 
+export type TamperMode = "none" | "signature" | "disclosure";
+
 interface Props {
   locale: Locale;
   dict: Dict;
   activeCase: InvestorCase;
   credential: IssuedSdJwtCredential | null;
   auditLog?: AuditLogEntry[];
-  onVerifySelective: (selectedClaims: SelectableClaimKey[]) => Promise<{
+  onVerifySelective: (
+    selectedClaims: SelectableClaimKey[],
+    tamperMode?: TamperMode,
+  ) => Promise<{
+    tamperMode?: TamperMode;
     presentation: string;
     verification: SdJwtVerificationResult;
     onChainCommitmentHash: string;
@@ -76,10 +86,12 @@ export function ZeroPiiPassport({
     "sanctions_clear",
   ]);
   const [verifying, setVerifying] = useState(false);
+  const [copiedJwt, setCopiedJwt] = useState(false);
   const [showTech, setShowTech] = useState(false);
   const [showContract, setShowContract] = useState(false);
   const [onChainStatus, setOnChainStatus] = useState<OnChainRegistryStatus | null>(null);
   const [proofResult, setProofResult] = useState<{
+    tamperMode?: TamperMode;
     presentation: string;
     verification: SdJwtVerificationResult;
     onChainCommitmentHash: string;
@@ -89,6 +101,7 @@ export function ZeroPiiPassport({
   useEffect(() => {
     setProofResult(null);
     setShowContract(false);
+    setCopiedJwt(false);
   }, [activeCase.profileId, credential?.credentialId]);
 
   useEffect(() => {
@@ -107,13 +120,25 @@ export function ZeroPiiPassport({
     setProofResult(null);
   }
 
-  async function handleVerify() {
+  async function handleVerify(tamperMode: TamperMode = "none") {
     setVerifying(true);
     try {
-      const res = await onVerifySelective(selected);
-      setProofResult(res);
+      const res = await onVerifySelective(selected, tamperMode);
+      setProofResult({ ...res, tamperMode });
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function handleCopySdJwt() {
+    if (!credential) return;
+    const textToCopy = proofResult?.presentation || credential.issuerJwt;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      setCopiedJwt(true);
+      setTimeout(() => setCopiedJwt(false), 2500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
     }
   }
 
@@ -144,9 +169,13 @@ export function ZeroPiiPassport({
         </span>
         <h2 className="text-base font-semibold text-[var(--vp-text)]">
           {revocationEntry
-            ? isPt
-              ? "Passaporte revogado pelo analista"
-              : "Passport revoked by analyst"
+            ? revocationEntry.actorRole === "analyst"
+              ? isPt
+                ? "Passaporte revogado pelo analista"
+                : "Passport revoked by analyst"
+              : isPt
+                ? "Passaporte revogado automaticamente"
+                : "Passport automatically revoked"
             : isRejected
               ? isPt
                 ? "Cadastro recusado · passaporte indisponível"
@@ -208,7 +237,7 @@ export function ZeroPiiPassport({
                   {dict.passportTitle}
                 </span>
               </div>
-              <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+              <p className="mt-0.5 font-mono text-[11px] text-slate-300">
                 {isPt
                   ? "Credencial Verificável · Divulgação Seletiva Zero-PII"
                   : "Verifiable Credential · Zero-PII Selective Disclosure"}
@@ -216,36 +245,81 @@ export function ZeroPiiPassport({
             </div>
           </div>
 
-          <span className="inline-flex self-start items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200 sm:self-center">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-            <span>{isPt ? "ELEGÍVEL · ZERO-PII" : "ELIGIBLE · ZERO-PII"}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+            <button
+              type="button"
+              data-testid="copy-sd-jwt-btn"
+              onClick={() => void handleCopySdJwt()}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 font-mono text-[11px] font-medium text-white transition hover:bg-white/15"
+            >
+              {copiedJwt ? (
+                <Check className="h-3 w-3 text-emerald-300" />
+              ) : (
+                <Copy className="h-3 w-3 text-slate-200" />
+              )}
+              <span>
+                {copiedJwt
+                  ? isPt
+                    ? "Copiado!"
+                    : "Copied!"
+                  : isPt
+                    ? "Copiar SD-JWT"
+                    : "Copy SD-JWT"}
+              </span>
+            </button>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-bold text-emerald-200">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+              <span>{isPt ? "ELEGÍVEL · ZERO-PII" : "ELIGIBLE · ZERO-PII"}</span>
+            </span>
+          </div>
         </div>
 
-        <div className="relative z-10 mt-4 grid gap-3 border-t border-white/10 pt-3.5 font-mono text-[11px] sm:grid-cols-3">
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-              {isPt ? "Titular Sintético" : "Synthetic Holder"}
-            </span>
-            <span className="mt-0.5 block truncate font-semibold text-white">
-              {activeCase.code} · {isPt ? "PII Oculto (_sd)" : "PII Hidden (_sd)"}
-            </span>
+        <div className="relative z-10 mt-4 flex flex-col gap-4 border-t border-white/10 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid min-w-0 flex-1 gap-3 font-mono text-[11px] sm:grid-cols-3">
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-300">
+                {isPt ? "Titular Sintético" : "Synthetic Holder"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-white">
+                {activeCase.code} · {isPt ? "PII Oculto (_sd)" : "PII Hidden (_sd)"}
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-300">
+                {isPt ? "Assinatura Criptográfica" : "Cryptographic Signature"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-cyan-200">
+                Ed25519 (EdDSA) · vc+sd-jwt
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-300">
+                {isPt ? "Compromisso On-Chain" : "On-Chain Commitment"}
+              </span>
+              <span className="mt-0.5 block truncate font-semibold text-emerald-300">
+                {credential.onChainCommitmentHash.slice(0, 22)}…
+              </span>
+            </div>
           </div>
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-              {isPt ? "Assinatura Criptográfica" : "Cryptographic Signature"}
-            </span>
-            <span className="mt-0.5 block truncate font-semibold text-cyan-200">
-              Ed25519 (EdDSA) · vc+sd-jwt
-            </span>
-          </div>
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-              {isPt ? "Compromisso On-Chain" : "On-Chain Commitment"}
-            </span>
-            <span className="mt-0.5 block truncate font-semibold text-emerald-300">
-              {credential.onChainCommitmentHash.slice(0, 22)}…
-            </span>
+
+          <div
+            data-testid="passport-qr-block"
+            className="flex shrink-0 items-center gap-2.5 self-start rounded-xl border border-white/15 bg-white/5 p-2 sm:self-center"
+          >
+            <QrCodeSvg
+              value={`veropass://verify/${credential.credentialId}?c=${credential.onChainCommitmentHash.slice(0, 18)}`}
+              size={88}
+              label={
+                isPt
+                  ? `QR Code de verificação Zero-PII de ${activeCase.code}`
+                  : `Zero-PII verification QR code for ${activeCase.code}`
+              }
+            />
+            <div className="flex flex-col gap-0.5 pr-1 font-mono text-[10px] text-slate-300">
+              <span className="font-semibold text-white">QR · Zero-PII</span>
+              <span>ISO 18004</span>
+              <span className="text-emerald-300">{credential.credentialId.slice(-8)}</span>
+            </div>
           </div>
         </div>
       </section>
@@ -278,7 +352,7 @@ export function ZeroPiiPassport({
                   className="h-4 w-4 shrink-0 accent-[var(--vp-accent)]"
                 />
                 <span className="flex-1">{opt.label[locale]}</span>
-                <span className="font-mono text-[11px] text-[var(--vp-text-disabled)]">
+                <span className="font-mono text-[11px] text-[var(--vp-text-faint)]">
                   {opt.key}
                 </span>
               </label>
@@ -305,14 +379,43 @@ export function ZeroPiiPassport({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={verifying || selected.length === 0}
-            onClick={() => void handleVerify()}
-            className="h-10 w-full rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {verifying ? "…" : dict.verifyBtn}
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={verifying || selected.length === 0}
+              onClick={() => void handleVerify("none")}
+              className="h-10 w-full rounded-lg bg-[var(--vp-accent)] px-4 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {verifying ? "…" : dict.verifyBtn}
+            </button>
+
+            <div className="grid gap-2 pt-1 sm:grid-cols-2">
+              <button
+                type="button"
+                data-testid="tamper-signature-btn"
+                disabled={verifying || selected.length === 0}
+                onClick={() => void handleVerify("signature")}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-rose-500/35 bg-[var(--vp-danger-soft)] px-3 text-xs font-semibold text-[var(--vp-danger)] transition hover:brightness-110 disabled:opacity-45"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {isPt ? "Adulterar Assinatura Ed25519" : "Tamper Ed25519 Signature"}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="tamper-disclosure-btn"
+                disabled={verifying || selected.length === 0}
+                onClick={() => void handleVerify("disclosure")}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-500/35 bg-[var(--vp-warn-soft)] px-3 text-xs font-semibold text-[var(--vp-warn)] transition hover:brightness-110 disabled:opacity-45"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {isPt ? "Adulterar Disclosure _sd" : "Tamper _sd Disclosure"}
+                </span>
+              </button>
+            </div>
+          </div>
         </section>
 
         {/* Right: Independent Ed25519 Verifier */}
@@ -323,33 +426,58 @@ export function ZeroPiiPassport({
             </h2>
             <p className="text-xs text-[var(--vp-text-muted)]">
               {isPt
-                ? "Assinatura Ed25519 conferida com a chave pública do emissor."
-                : "Ed25519 signature checked against the issuer public key."}
+                ? "Assinatura Ed25519 e digests SHA-256 (_sd) conferidos com a chave pública do emissor."
+                : "Ed25519 signature and SHA-256 (_sd) digests verified against the issuer public key."}
             </p>
           </div>
 
           {!proofResult ? (
             <div className="rounded-xl border border-dashed border-[var(--vp-border-strong)] px-4 py-10 text-center text-[13px] leading-relaxed text-[var(--vp-text-faint)]">
               {isPt
-                ? "Escolha os atributos e gere a prova para ver o resultado aqui."
-                : "Pick the attributes and generate the proof to inspect verification here."}
+                ? "Escolha os atributos e gere a prova — ou teste adulteração criptográfica real à esquerda."
+                : "Pick attributes and generate the proof — or test live cryptographic tamper rejection on the left."}
             </div>
           ) : (
             <div className="flex flex-col gap-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-[var(--vp-accent-soft)] px-3.5 py-2.5 text-xs">
-                <span className="flex items-center gap-2 font-mono font-semibold text-[var(--vp-accent-text)]">
-                  <Check className="h-4 w-4 shrink-0" />
-                  <span>
-                    {proofResult.verification.valid
-                      ? "ED25519 SIGNATURE & _SD DIGESTS VALID"
-                      : "INVALID PROOF"}
+              {proofResult.verification.valid ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-[var(--vp-accent-soft)] px-3.5 py-2.5 text-xs">
+                  <span className="flex items-center gap-2 font-mono font-semibold text-[var(--vp-accent-text)]">
+                    <Check className="h-4 w-4 shrink-0" />
+                    <span>ED25519 SIGNATURE &amp; _SD DIGESTS VALID</span>
                   </span>
-                </span>
-                <span className="font-mono text-[11px] text-[var(--vp-text-muted)]">
-                  piiExposed: {String(proofResult.verification.piiExposed)} ·{" "}
-                  {isPt ? "ocultos:" : "hidden:"} {proofResult.verification.hiddenClaimsCount}
-                </span>
-              </div>
+                  <span className="font-mono text-[11px] text-[var(--vp-text-secondary)]">
+                    piiExposed: {String(proofResult.verification.piiExposed)} ·{" "}
+                    {isPt ? "ocultos:" : "hidden:"} {proofResult.verification.hiddenClaimsCount}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  data-testid="tamper-rejection-banner"
+                  role="alert"
+                  className="flex flex-col gap-1.5 rounded-xl border border-rose-500/45 bg-[var(--vp-danger-soft)] px-3.5 py-3 text-xs"
+                >
+                  <span className="flex items-center gap-2 font-mono font-bold text-[var(--vp-danger)]">
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                    <span>
+                      {proofResult.tamperMode === "signature"
+                        ? isPt
+                          ? "ADULTERAÇÃO REJEITADA · ASSINATURA ED25519 INVÁLIDA"
+                          : "TAMPER REJECTED · INVALID ED25519 SIGNATURE"
+                        : isPt
+                          ? "ADULTERAÇÃO REJEITADA · DIGEST _SD NÃO ASSINADO"
+                          : "TAMPER REJECTED · UNSIGNED _SD DIGEST"}
+                    </span>
+                  </span>
+                  <p className="font-mono text-[11.5px] leading-relaxed text-[var(--vp-danger-text)]">
+                    {proofResult.verification.error}
+                  </p>
+                  <p className="text-[11.5px] text-[var(--vp-text-secondary)]">
+                    {isPt
+                      ? "Prova negativa real: alterar 1 único byte no token ou forjar um atributo invalida a credencial imediatamente."
+                      : "Live negative proof: flipping a single byte in the token or forging a claim immediately invalidates the credential."}
+                  </p>
+                </div>
+              )}
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-[var(--vp-text-faint)]">

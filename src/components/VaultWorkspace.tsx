@@ -83,22 +83,34 @@ export function VaultWorkspace({
   const [testingIdor, setTestingIdor] = useState(false);
   const [testingForged, setTestingForged] = useState(false);
 
-  // Clear cross-profile ghost results and auto-open multi-version or rejected documents
+  // Clear cross-profile ghost results and auto-open multi-version, rejected, or divergent documents
   useEffect(() => {
     setSearchResult(null);
     setQuery("");
+    const defaults: Partial<Record<DocumentCategory, boolean>> = {};
+    for (const doc of activeCase.documents) {
+      const latest = doc.versions[doc.versions.length - 1];
+      const hasMismatch =
+        latest?.status === "ocr_verified" && latest.extractedFields.some((f) => !f.matchesForm);
+      if (doc.versions.length > 1 || latest?.status === "rejected" || hasMismatch) {
+        defaults[doc.category] = true;
+      }
+    }
+    setOpenCategories(defaults);
   }, [activeCase.profileId]);
 
   useEffect(() => {
     const defaults: Partial<Record<DocumentCategory, boolean>> = {};
     for (const doc of activeCase.documents) {
       const latest = doc.versions[doc.versions.length - 1];
-      if (doc.versions.length > 1 || latest?.status === "rejected") {
+      const hasMismatch =
+        latest?.status === "ocr_verified" && latest.extractedFields.some((f) => !f.matchesForm);
+      if (doc.versions.length > 1 || latest?.status === "rejected" || hasMismatch) {
         defaults[doc.category] = true;
       }
     }
     setOpenCategories((prev) => ({ ...defaults, ...prev }));
-  }, [activeCase.profileId, activeCase.documents]);
+  }, [activeCase.documents]);
 
   async function executeSearch(q: string) {
     if (q.trim().length < 2) return;
@@ -163,7 +175,7 @@ export function VaultWorkspace({
               onChange={(e) => setQuery(e.target.value)}
               placeholder={dict.nlSearchPlaceholder}
               aria-label={dict.nlSearchPlaceholder}
-              className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] pl-9 pr-3 text-sm text-[var(--vp-text)] placeholder:text-[var(--vp-text-disabled)] focus:border-[var(--vp-accent)] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] pl-9 pr-3 text-sm text-[var(--vp-text)] placeholder:text-[var(--vp-text-faint)] focus:border-[var(--vp-accent)] focus:outline-none"
             />
           </div>
           <button
@@ -193,7 +205,7 @@ export function VaultWorkspace({
             <span
               className="inline-flex h-[22px] self-start items-center rounded-md px-2 text-xs font-medium"
               style={{
-                color: searchResult.answered ? "var(--vp-accent)" : "var(--vp-warn)",
+                color: searchResult.answered ? "var(--vp-accent-text)" : "var(--vp-warn)",
                 backgroundColor: searchResult.answered
                   ? "var(--vp-accent-soft)"
                   : "var(--vp-warn-soft)",
@@ -267,7 +279,9 @@ export function VaultWorkspace({
                   : "Mismatch"
                 : check
                   ? CHECKLIST_STATE_LABELS[check.state][locale]
-                  : DOC_STATUS_LABELS[latest.status][locale];
+                  : latest
+                    ? DOC_STATUS_LABELS[latest.status][locale]
+                    : DOC_STATUS_LABELS.missing[locale];
 
             const rowNote = mismatchCleared
               ? isPt
@@ -334,13 +348,13 @@ export function VaultWorkspace({
                   )}
                 </button>
 
-                {isOpen && (
+                {isOpen && doc.versions.length > 0 && (
                   <div className="grid gap-3.5 px-5 pb-5 pt-1 sm:grid-cols-2 sm:pl-12">
                     {[...doc.versions].reverse().map((ver) => (
                       <div
                         key={ver.versionId}
                         className={`flex flex-col gap-2.5 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-3.5 ${
-                          ver.status === "superseded" ? "opacity-75" : ""
+                          ver.status === "superseded" ? "opacity-80" : ""
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
@@ -366,6 +380,7 @@ export function VaultWorkspace({
                           fileName={ver.fileName}
                           fullName={activeCase.form.fullName}
                           locale={locale}
+                          versionId={ver.versionId}
                         />
 
                         {ver.extractedFields.length > 0 && (
