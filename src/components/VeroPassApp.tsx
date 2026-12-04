@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, WifiOff } from "lucide-react";
+import { ArrowLeft, Check, Plus, WifiOff } from "lucide-react";
 import { VeroPassMark, VeroPassWordmark } from "./VeroPassLogo";
 import ptDict from "@/messages/pt.json";
 import enDict from "@/messages/en.json";
@@ -25,10 +25,11 @@ import type {
 } from "@/domain/credentials/sd-jwt";
 import type { MultiCounterpartyBundle } from "@/domain/credentials/counterparties";
 import type { BrowserOcrDraftField } from "@/infrastructure/browser-ocr";
+import { clearLocalDocThumbnails } from "@/infrastructure/local-doc-preview";
 import { OnboardingFlow } from "./OnboardingFlow";
 import { VaultWorkspace } from "./VaultWorkspace";
 import { AnalystConsole } from "./AnalystConsole";
-import { ZeroPiiPassport } from "./ZeroPiiPassport";
+import { ZeroPiiPassport, type TamperMode } from "./ZeroPiiPassport";
 import { StatusView } from "./StatusView";
 import { CaseQueueView } from "./CaseQueueView";
 import { AppNavigation } from "./shell/AppNavigation";
@@ -72,6 +73,11 @@ export function VeroPassApp() {
   const [profileId, setProfileId] = useState<ProfileCode>("TESTE-001");
   const [sessionId, setSessionId] = useState<string>("init");
   const [state, setState] = useState<DemoStatePayload | null>(null);
+  const [switchingProfile, setSwitchingProfile] = useState<boolean>(false);
+  const [externalStepRequest, setExternalStepRequest] = useState<{
+    step: number;
+    nonce: number;
+  } | null>(null);
   const [loadError, setLoadError] = useState<boolean>(false);
   const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
   const [resetting, setResetting] = useState<boolean>(false);
@@ -81,6 +87,8 @@ export function VeroPassApp() {
   const tokenCacheRef = useRef<Record<string, string>>({});
   const signedStateRef = useRef<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fetchSeqRef = useRef<number>(0);
+  const createBlankOnFetchRef = useRef<boolean>(false);
 
   const readSignedState = useCallback((): string | null => {
     if (signedStateRef.current) return signedStateRef.current;
@@ -204,10 +212,13 @@ export function VeroPassApp() {
   );
 
   const fetchState = useCallback(
-    async (targetProfile: string, sid: string) => {
+    async (targetProfile: string, sid: string, options?: { createBlank?: boolean }) => {
+      const seq = ++fetchSeqRef.current;
+      setSwitchingProfile(true);
       try {
         setLoadError(false);
-        const queryUrl = `/api/demo/state?profileId=${encodeURIComponent(targetProfile)}`;
+        const createParam = options?.createBlank ? "&create=1" : "";
+        const queryUrl = `/api/demo/state?profileId=${encodeURIComponent(targetProfile)}${createParam}`;
         let token = await getSignedToken(sid, "analyst");
         let res = await apiFetch(queryUrl, {
           headers: {
@@ -232,14 +243,24 @@ export function VeroPassApp() {
           });
         }
 
+        if (seq !== fetchSeqRef.current) return;
+
         if (!res.ok) {
+          if (res.status === 404 && targetProfile === "TESTE-004" && !options?.createBlank) {
+            void fetchState("TESTE-001", sid);
+            setProfileId("TESTE-001");
+            return;
+          }
           setLoadError(true);
           return;
         }
         const data = (await res.json()) as DemoStatePayload;
+        if (seq !== fetchSeqRef.current) return;
         setState(data);
       } catch {
-        setLoadError(true);
+        if (seq === fetchSeqRef.current) setLoadError(true);
+      } finally {
+        if (seq === fetchSeqRef.current) setSwitchingProfile(false);
       }
     },
     [apiFetch, getSignedToken, saveSignedState],
@@ -247,20 +268,48 @@ export function VeroPassApp() {
 
   useEffect(() => {
     const sid = getOrCreateBrowserSessionId();
-    setSessionId(sid);
     if (typeof window !== "undefined") {
+      // Bloco 2.5: Read functional resume-later query params (/?profile=TESTE-001&step=4)
+      const params = new URLSearchParams(window.location.search);
+      const urlProfile = params.get("profile")?.toUpperCase();
+      const urlStepRaw = Number(params.get("step"));
+      const validProfile =
+        urlProfile === "TESTE-001" ||
+        urlProfile === "TESTE-002" ||
+        urlProfile === "TESTE-003" ||
+        urlProfile === "TESTE-004"
+          ? urlProfile
+          : null;
+
+      if (validProfile) {
+        if (validProfile === "TESTE-004") {
+          createBlankOnFetchRef.current = true;
+        }
+        setProfileId(validProfile);
+        setPage("onboarding");
+        if (Number.isInteger(urlStepRaw) && urlStepRaw >= 1 && urlStepRaw <= 6) {
+          setExternalStepRequest({ step: urlStepRaw, nonce: Date.now() });
+        }
+        setSessionId(sid);
+        return;
+      }
+
       const savedProfile = window.sessionStorage.getItem("veropass_active_profile");
       if (
         savedProfile === "TESTE-001" ||
         savedProfile === "TESTE-002" ||
-        savedProfile === "TESTE-003"
+        savedProfile === "TESTE-003" ||
+        savedProfile === "TESTE-004"
       ) {
+        if (savedProfile === "TESTE-004") {
+          createBlankOnFetchRef.current = true;
+        }
         setProfileId(savedProfile);
-        void fetchState(savedProfile, sid);
+        setSessionId(sid);
         return;
       }
     }
-    void fetchState(profileId, sid);
+    setSessionId(sid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -269,8 +318,31 @@ export function VeroPassApp() {
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem("veropass_active_profile", profileId);
     }
-    void fetchState(profileId, sessionId);
+    const shouldCreateBlank = createBlankOnFetchRef.current && profileId === "TESTE-004";
+    createBlankOnFetchRef.current = false;
+    void fetchState(profileId, sessionId, { createBlank: shouldCreateBlank });
   }, [fetchState, profileId, sessionId]);
+
+  const handleSelectProfile = useCallback((nextProfile: ProfileCode) => {
+    if (nextProfile === "TESTE-004") {
+      createBlankOnFetchRef.current = true;
+    }
+    setProfileId(nextProfile);
+  }, []);
+
+  const handleStartBlankOnboarding = useCallback(() => {
+    createBlankOnFetchRef.current = true;
+    setProfileId("TESTE-004");
+    setPage("onboarding");
+    setExternalStepRequest({ step: 1, nonce: Date.now() });
+  }, []);
+
+  const handleNavigatePage = useCallback((nextPage: AppPageKey, step?: number) => {
+    setPage(nextPage);
+    if (typeof step === "number") {
+      setExternalStepRequest({ step, nonce: Date.now() });
+    }
+  }, []);
 
   const handleLegacyNavigate = useCallback((nextTab: LegacyTabKey) => {
     setPage(nextTab);
@@ -280,6 +352,7 @@ export function VeroPassApp() {
     setResetting(true);
     try {
       saveSignedState(null);
+      clearLocalDocThumbnails();
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem("veropass_active_profile");
       }
@@ -297,6 +370,7 @@ export function VeroPassApp() {
   }
 
   async function handleSaveProgress(payload: {
+    draft?: boolean;
     form?: InvestorFormData;
     currentStep?: number;
     activeUserSeconds?: number;
@@ -330,9 +404,9 @@ export function VeroPassApp() {
     ocrEngine?: "tesseract.js" | "synthetic_fallback";
     ocrConfidence?: number;
     ocrFields?: BrowserOcrDraftField[];
-  }) {
+  }): Promise<string | null> {
     const token = await getSignedToken(sessionId, "investor", profileId);
-    await apiFetch(`/api/vault/${profileId}/upload`, {
+    const res = await apiFetch(`/api/vault/${profileId}/upload`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -341,7 +415,13 @@ export function VeroPassApp() {
       },
       body: JSON.stringify(input),
     });
+    let latestVersionId: string | null = null;
+    if (res.ok) {
+      const data = (await res.json()) as { latestVersionId?: string };
+      latestVersionId = data.latestVersionId ?? null;
+    }
     await fetchState(profileId, sessionId);
+    return latestVersionId;
   }
 
   async function handleSearchVault(query: string): Promise<VaultSearchResponse> {
@@ -376,7 +456,13 @@ export function VeroPassApp() {
   async function handleRunForgedTokenProof() {
     // Tampered HMAC signature attempting to spoof role=analyst -> MUST be rejected with HTTP 401
     const investorToken = await getSignedToken(sessionId, "investor", "TESTE-002");
-    const tamperedToken = `${investorToken.slice(0, -4)}AAAA`;
+    const tokenParts = investorToken.split(".");
+    const sig = tokenParts[2] ?? "";
+    const flippedFirst = sig[0] === "A" ? "B" : "A";
+    const tamperedToken =
+      tokenParts.length === 3
+        ? `${tokenParts[0]}.${tokenParts[1]}.${flippedFirst}${sig.slice(1)}`
+        : `${investorToken.slice(0, -4)}AAAA`;
     const res = await apiFetch("/api/vault/TESTE-001", {
       method: "GET",
       headers: {
@@ -424,7 +510,10 @@ export function VeroPassApp() {
     await fetchState(profileId, sessionId);
   }
 
-  async function handleVerifySelective(selectedClaims: SelectableClaimKey[]) {
+  async function handleVerifySelective(
+    selectedClaims: SelectableClaimKey[],
+    tamperMode: TamperMode = "none",
+  ) {
     const res = await apiFetch("/api/credentials/verify", {
       method: "POST",
       headers: {
@@ -432,9 +521,10 @@ export function VeroPassApp() {
         "x-veropass-session": sessionId,
         "x-actor-role": "verifier",
       },
-      body: JSON.stringify({ profileId, selectedClaims }),
+      body: JSON.stringify({ profileId, selectedClaims, tamperMode }),
     });
     return (await res.json()) as {
+      tamperMode?: TamperMode;
       presentation: string;
       verification: SdJwtVerificationResult;
       onChainCommitmentHash: string;
@@ -456,7 +546,15 @@ export function VeroPassApp() {
     return bundle;
   }
 
-  const activeProfileName = state?.activeCase.form.fullName ?? profileId;
+  // Bug #3: Atomic display pairing — displayedProfileCode ALWAYS matches state.activeCase
+  const displayedProfileCode: ProfileCode = state?.activeCase.code ?? profileId;
+  const activeProfileName =
+    state?.activeCase.form.fullName.trim() ||
+    (displayedProfileCode === "TESTE-004"
+      ? locale === "pt"
+        ? "Novo Cadastro"
+        : "New Onboarding"
+      : displayedProfileCode);
   const activeStatus = state?.activeCase.status ?? "under_review";
   const hasPendingInvestorAlert =
     activeStatus === "action_required" ||
@@ -465,6 +563,21 @@ export function VeroPassApp() {
     ) ??
       false) ||
     (state?.activeCase.resubmissionRequests?.some((req) => !req.resolved) ?? false);
+
+  const quickScenarios: Array<{ code: "TESTE-001" | "TESTE-002" | "TESTE-003"; label: string }> = [
+    {
+      code: "TESTE-001",
+      label: locale === "pt" ? "TESTE-001 Feliz" : "TESTE-001 Happy",
+    },
+    {
+      code: "TESTE-002",
+      label: locale === "pt" ? "TESTE-002 Doc Cortado" : "TESTE-002 Cropped Bill",
+    },
+    {
+      code: "TESTE-003",
+      label: locale === "pt" ? "TESTE-003 Alerta PEP" : "TESTE-003 PEP Alert",
+    },
+  ];
 
   return (
     <div
@@ -485,12 +598,12 @@ export function VeroPassApp() {
         dict={dict}
         theme={theme}
         activePage={page}
-        activeProfileCode={profileId}
+        activeProfileCode={displayedProfileCode}
         activeProfileName={activeProfileName}
         profiles={state?.allProfiles ?? []}
         hasPendingInvestorAlert={hasPendingInvestorAlert}
-        onSelectPage={setPage}
-        onSelectProfile={setProfileId}
+        onSelectPage={handleNavigatePage}
+        onSelectProfile={handleSelectProfile}
         onChangeLocale={setLocale}
         onToggleTheme={handleToggleTheme}
         onRequestReset={() => setResetDialogOpen(true)}
@@ -501,8 +614,56 @@ export function VeroPassApp() {
         <main
           id="vp-main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1220px] flex-1 px-4 pb-16 pt-5 outline-none sm:px-6 lg:px-10 lg:pb-20 lg:pt-9"
+          className="mx-auto w-full max-w-[1220px] flex-1 px-4 pb-16 pt-5 outline-none sm:px-6 lg:px-10 lg:pb-20 lg:pt-8"
         >
+          {/* Compact 1-Click Scenario Bar + On-Demand Blank Onboarding (TESTE-004) */}
+          <div
+            data-testid="quick-scenario-bar"
+            className="vp-no-print mb-5 flex flex-wrap items-center gap-1.5"
+          >
+            {quickScenarios.map((sc) => {
+              const isSelected = displayedProfileCode === sc.code;
+              return (
+                <button
+                  key={sc.code}
+                  type="button"
+                  onClick={() => handleSelectProfile(sc.code)}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+                    isSelected
+                      ? "border-[var(--vp-accent)] bg-[var(--vp-accent-soft)] text-[var(--vp-accent-text)]"
+                      : "border-[var(--vp-border)] bg-[var(--vp-surface)] text-[var(--vp-text-muted)] hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
+                  }`}
+                >
+                  <span>{sc.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-testid="start-blank-onboarding"
+              onClick={handleStartBlankOnboarding}
+              className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition ${
+                displayedProfileCode === "TESTE-004"
+                  ? "border-[var(--vp-accent)] bg-[var(--vp-accent)] text-[var(--vp-accent-fg)]"
+                  : "border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-accent-text)] hover:border-[var(--vp-accent)]"
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>
+                {locale === "pt" ? "Novo Cadastro do Zero" : "New Onboarding from Scratch"}
+              </span>
+            </button>
+            {switchingProfile && state && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="ml-1 font-mono text-[11px] text-[var(--vp-text-faint)]"
+              >
+                {locale === "pt" ? "Atualizando…" : "Loading…"}
+              </span>
+            )}
+          </div>
+
           {/* Contextual Minimalist Page Header */}
           <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -518,17 +679,19 @@ export function VeroPassApp() {
                         <ArrowLeft className="h-3.5 w-3.5" />
                         <span>{dict.nav.backToQueue}</span>
                       </button>
-                      <span className="text-[var(--vp-text-disabled)]">/</span>
+                      <span className="text-[var(--vp-text-faint)]">/</span>
                     </>
                   )}
                   <span className="truncate font-medium text-[var(--vp-text-secondary)]">
                     {activeProfileName}
                   </span>
-                  <span aria-hidden="true" className="text-[var(--vp-text-disabled)]">
+                  <span aria-hidden="true" className="text-[var(--vp-text-faint)]">
                     ·
                   </span>
-                  <span className="font-mono text-xs text-[var(--vp-text-faint)]">{profileId}</span>
-                  <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)]">
+                  <span className="font-mono text-xs text-[var(--vp-text-faint)]">
+                    {displayedProfileCode}
+                  </span>
+                  <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)]">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full"
@@ -605,7 +768,11 @@ export function VeroPassApp() {
               </div>
             )
           ) : (
-            <div className="animate-focus-in">
+            <div
+              className={`animate-focus-in transition-opacity duration-150 ${
+                switchingProfile ? "opacity-80" : "opacity-100"
+              }`}
+            >
               {page === "status" && (
                 <StatusView
                   locale={locale}
@@ -614,7 +781,7 @@ export function VeroPassApp() {
                   documentMatrix={state.documentMatrix}
                   credential={state.credential}
                   auditLog={state.auditLog}
-                  onNavigatePage={setPage}
+                  onNavigatePage={handleNavigatePage}
                 />
               )}
 
@@ -623,9 +790,9 @@ export function VeroPassApp() {
                   locale={locale}
                   dict={dict}
                   profiles={state.allProfiles}
-                  activeProfileCode={profileId}
+                  activeProfileCode={displayedProfileCode}
                   onOpenCase={(code) => {
-                    setProfileId(code);
+                    handleSelectProfile(code);
                     setPage("analyst");
                   }}
                 />
@@ -638,9 +805,10 @@ export function VeroPassApp() {
                   activeCase={state.activeCase}
                   documentMatrix={state.documentMatrix}
                   legalGlossary={state.legalGlossary}
+                  externalStepRequest={externalStepRequest}
                   onSaveProgress={handleSaveProgress}
                   onUploadDocument={handleUploadDocument}
-                  onNavigatePage={setPage}
+                  onNavigatePage={handleNavigatePage}
                 />
               )}
 
@@ -691,7 +859,7 @@ export function VeroPassApp() {
               <div className="inline-flex shrink-0 items-center gap-2">
                 <VeroPassMark size={20} variant="compact" decorative />
                 <VeroPassWordmark size="sm" className="text-sm" />
-                <span className="font-mono text-[10px] text-[var(--vp-text-disabled)]">
+                <span className="font-mono text-[10px] text-[var(--vp-text-faint)]">
                   · MIT · 2026
                 </span>
               </div>

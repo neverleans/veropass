@@ -1,8 +1,10 @@
 "use client";
 
+import { useRef, useState } from "react";
 import type { InvestorFormData, Locale } from "@/domain/onboarding/types";
 import { formatCountryForLocale } from "@/domain/onboarding/labels";
 import {
+  cleanDigits,
   formatCep,
   formatCpf,
   lookupCepOffline,
@@ -21,7 +23,7 @@ interface Props {
 }
 
 const INPUT_CLASS =
-  "h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 text-sm text-[var(--vp-text)] transition focus:border-[var(--vp-accent)] focus:outline-none";
+  "h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-3 text-sm text-[var(--vp-text)] placeholder:text-[var(--vp-text-faint)] transition focus:border-[var(--vp-accent)] focus:outline-none";
 
 export function OnboardingStepIdentity({
   step,
@@ -33,13 +35,63 @@ export function OnboardingStepIdentity({
   onChangeForm,
 }: Props) {
   const isPt = locale === "pt";
+  const [cepStatus, setCepStatus] = useState<
+    "idle" | "loading" | "viacep" | "offline" | "not_found" | "fallback"
+  >("idle");
+  const latestCepDigitsRef = useRef("");
+  const latestFormRef = useRef(form);
+  latestFormRef.current = form;
+
   const issueFor = (field: keyof InvestorFormData) => issues.find((i) => i.field === field);
   const showGroup = (groupIdx: number) => mobileSubGroup === null || mobileSubGroup === groupIdx;
 
+  async function lookupViaCep(digits: string, formatted: string) {
+    setCepStatus("loading");
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!res.ok) {
+        if (latestCepDigitsRef.current === digits) setCepStatus("fallback");
+        return;
+      }
+      const data = (await res.json()) as {
+        erro?: boolean | string;
+        logradouro?: string;
+        bairro?: string;
+        localidade?: string;
+        uf?: string;
+      };
+      if (latestCepDigitsRef.current !== digits) return;
+      if (data.erro === true || data.erro === "true" || !data.localidade) {
+        setCepStatus("not_found");
+        return;
+      }
+      const streetParts = [data.logradouro?.trim(), data.bairro?.trim()].filter(Boolean);
+      const current = latestFormRef.current;
+      onChangeForm({
+        ...current,
+        cep: formatted,
+        street: streetParts.length > 0 ? streetParts.join(" - ") : current.street,
+        city: data.localidade,
+        state: (data.uf ?? current.state).toUpperCase().slice(0, 2),
+      });
+      setCepStatus("viacep");
+    } catch {
+      if (latestCepDigitsRef.current === digits) {
+        setCepStatus("fallback");
+      }
+    }
+  }
+
   function handleCepChange(raw: string) {
     const formatted = formatCep(raw);
+    const digits = cleanDigits(formatted);
+    latestCepDigitsRef.current = digits;
+
     const match = lookupCepOffline(formatted);
     if (match) {
+      setCepStatus("offline");
       onChangeForm({
         ...form,
         cep: formatted,
@@ -47,8 +99,14 @@ export function OnboardingStepIdentity({
         city: match.city,
         state: match.state,
       });
+      return;
+    }
+
+    onChangeForm({ ...form, cep: formatted });
+    if (digits.length === 8) {
+      void lookupViaCep(digits, formatted);
     } else {
-      onChangeForm({ ...form, cep: formatted });
+      setCepStatus("idle");
     }
   }
 
@@ -64,6 +122,7 @@ export function OnboardingStepIdentity({
               id="vp-fullname"
               type="text"
               value={form.fullName}
+              placeholder={isPt ? "Ex.: Mariana Costa Silva" : "e.g., Mariana Costa Silva"}
               onChange={(e) => onChangeForm({ ...form, fullName: e.target.value })}
               className={INPUT_CLASS}
             />
@@ -92,9 +151,16 @@ export function OnboardingStepIdentity({
                 type="text"
                 inputMode="numeric"
                 value={form.cpf}
+                placeholder="000.000.000-00"
                 onChange={(e) => onChangeForm({ ...form, cpf: formatCpf(e.target.value) })}
                 className={`${INPUT_CLASS} font-mono`}
               />
+              <span className="text-xs text-[var(--vp-text-faint)]">
+                {whyNeededLabel}{" "}
+                {isPt
+                  ? "Identifica seu cadastro fiscal brasileiro e bloqueia duplicidade ou fraude."
+                  : "Identifies your Brazilian tax record and prevents duplicate or fraudulent accounts."}
+              </span>
               {issueFor("cpf") && (
                 <span role="alert" className="text-xs text-[var(--vp-danger)]">
                   {issueFor("cpf")?.message[locale]}
@@ -113,6 +179,12 @@ export function OnboardingStepIdentity({
                 onChange={(e) => onChangeForm({ ...form, birthDate: e.target.value })}
                 className={INPUT_CLASS}
               />
+              <span className="text-xs text-[var(--vp-text-faint)]">
+                {whyNeededLabel}{" "}
+                {isPt
+                  ? "Confirma maioridade legal (18+) e é cruzada com o documento com foto."
+                  : "Confirms legal age (18+) and is cross-checked against your photo ID."}
+              </span>
               {issueFor("birthDate") && (
                 <span role="alert" className="text-xs text-[var(--vp-danger)]">
                   {issueFor("birthDate")?.message[locale]}
@@ -131,10 +203,12 @@ export function OnboardingStepIdentity({
               id="vp-email"
               type="email"
               value={form.email}
+              placeholder="nome@ficticio.veropass.demo"
               onChange={(e) => onChangeForm({ ...form, email: e.target.value })}
               className={INPUT_CLASS}
             />
             <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
               {isPt
                 ? "Só para avisos sobre o cadastro. Formato válido não prova titularidade."
                 : "Only for onboarding updates. Format check does not verify ownership."}
@@ -163,13 +237,34 @@ export function OnboardingStepIdentity({
               type="text"
               inputMode="numeric"
               value={form.cep}
+              placeholder="01310-100"
               onChange={(e) => handleCepChange(e.target.value)}
               className={`${INPUT_CLASS} font-mono`}
             />
-            <span className="text-xs text-[var(--vp-text-faint)]">
-              {isPt
-                ? "Preenchemos o endereço automaticamente."
-                : "We fill in the street address automatically."}
+            <span data-testid="cep-lookup-status" className="text-xs text-[var(--vp-text-faint)]">
+              {cepStatus === "loading"
+                ? isPt
+                  ? "Consultando CEP real (ViaCEP)…"
+                  : "Looking up live postal code (ViaCEP)…"
+                : cepStatus === "viacep"
+                  ? isPt
+                    ? "Endereço preenchido via ViaCEP (fallback offline ativo)."
+                    : "Address filled via live ViaCEP (offline fallback active)."
+                  : cepStatus === "offline"
+                    ? isPt
+                      ? "Endereço preenchido pela base offline instantânea."
+                      : "Address filled from instant offline cache."
+                    : cepStatus === "not_found"
+                      ? isPt
+                        ? "CEP não encontrado no ViaCEP — preencha o endereço manualmente abaixo."
+                        : "Postal code not found in ViaCEP — enter your street address below."
+                      : cepStatus === "fallback"
+                        ? isPt
+                          ? "ViaCEP indisponível agora — preencha o endereço manualmente abaixo."
+                          : "ViaCEP unavailable right now — enter your street address manually below."
+                        : isPt
+                          ? "Preenchemos o endereço automaticamente via ViaCEP ou base offline."
+                          : "We fill in the street address automatically via ViaCEP or offline cache."}
             </span>
             {issueFor("cep") && (
               <span role="alert" className="text-xs text-[var(--vp-danger)]">
@@ -190,6 +285,7 @@ export function OnboardingStepIdentity({
               className={INPUT_CLASS}
             />
             <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
               {isPt
                 ? "Usado para gerar o W-8BEN e evitar bitributação."
                 : "Used to generate your W-8BEN and avoid double taxation."}
@@ -207,9 +303,15 @@ export function OnboardingStepIdentity({
             id="vp-street"
             type="text"
             value={form.street}
+            placeholder={isPt ? "Ex.: Av. Paulista, 1578 - Bela Vista" : "e.g., Av. Paulista, 1578"}
             onChange={(e) => onChangeForm({ ...form, street: e.target.value })}
             className={INPUT_CLASS}
           />
+          {issueFor("street") && (
+            <span role="alert" className="text-xs text-[var(--vp-danger)]">
+              {issueFor("street")?.message[locale]} — {issueFor("street")?.fixAction[locale]}
+            </span>
+          )}
         </div>
       )}
 

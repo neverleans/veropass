@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Cloud, Mail } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Cloud, Mail } from "lucide-react";
 import type {
   DivergenceExplanationKind,
   DocumentCategory,
@@ -11,8 +11,13 @@ import type {
   LegalGlossaryTerm,
   Locale,
 } from "@/domain/onboarding/types";
+import { CATEGORY_LABELS } from "@/domain/onboarding/labels";
 import { validateInvestorForm } from "@/domain/onboarding/validators";
 import { runBrowserOcr, type BrowserOcrDraftField } from "@/infrastructure/browser-ocr";
+import {
+  createClientImageThumbnail,
+  saveLocalDocThumbnail,
+} from "@/infrastructure/local-doc-preview";
 import type ptDict from "@/messages/pt.json";
 import type { AppPageKey } from "./shell/types";
 import { OnboardingStepperHeader } from "./onboarding/OnboardingStepperHeader";
@@ -23,6 +28,7 @@ import { OnboardingStepReview } from "./onboarding/OnboardingStepReview";
 import { TransparencySidebar } from "./onboarding/TransparencySidebar";
 import { DocumentCaptureModal } from "./onboarding/DocumentCaptureModal";
 import { ResumeLaterModal } from "./onboarding/ResumeLaterModal";
+import { DataDocumentMatrixModal } from "./onboarding/DataDocumentMatrixModal";
 
 type Dict = typeof ptDict;
 
@@ -51,7 +57,9 @@ interface Props {
   activeCase: InvestorCase;
   documentMatrix: DocumentRequirement[];
   legalGlossary: LegalGlossaryTerm[];
+  externalStepRequest?: { step: number; nonce: number } | null;
   onSaveProgress: (payload: {
+    draft?: boolean;
     form?: InvestorFormData;
     currentStep?: number;
     activeUserSeconds?: number;
@@ -72,7 +80,7 @@ interface Props {
     ocrEngine?: "tesseract.js" | "synthetic_fallback";
     ocrConfidence?: number;
     ocrFields?: BrowserOcrDraftField[];
-  }) => Promise<void>;
+  }) => Promise<string | null>;
   onNavigatePage: (page: AppPageKey) => void;
 }
 
@@ -82,6 +90,7 @@ export function OnboardingFlow({
   activeCase,
   documentMatrix,
   legalGlossary,
+  externalStepRequest = null,
   onSaveProgress,
   onUploadDocument,
   onNavigatePage,
@@ -92,11 +101,13 @@ export function OnboardingFlow({
   const [activeSeconds, setActiveSeconds] = useState<number>(activeCase.metrics.activeUserSeconds);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [pendingOcr, setPendingOcr] = useState<PendingOcrDraft | null>(null);
   const [captureCategory, setCaptureCategory] = useState<DocumentCategory | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [resumeOpen, setResumeOpen] = useState(false);
+  const [matrixOpen, setMatrixOpen] = useState(false);
   const [fromReview, setFromReview] = useState(false);
   const [submittedNow, setSubmittedNow] = useState(false);
   const [isNarrow, setIsNarrow] = useState(false);
@@ -116,18 +127,31 @@ export function OnboardingFlow({
     setForm(activeCase.form);
     setStep(activeCase.currentStep || 1);
     setActiveSeconds(activeCase.metrics.activeUserSeconds);
-  }, [activeCase.profileId, activeCase.metrics.lastSavedAt]);
+    // Only reset local step/form when switching profile or after a full session reset (startedAt changes),
+    // never on intermediate uploads/explanations so users stay put on Step 3 after uploading a document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCase.profileId, activeCase.metrics.startedAt]);
+
+  useEffect(() => {
+    if (!externalStepRequest) return;
+    const clamped = Math.min(6, Math.max(1, externalStepRequest.step));
+    setStep(clamped);
+    setMobileSub(0);
+    setFromReview(false);
+    setStepError(null);
+  }, [externalStepRequest]);
 
   useEffect(() => {
     setFeedback(null);
+    setStepError(null);
     setPendingOcr(null);
     setCaptureCategory(null);
     setCaptureError(null);
     setFromReview(false);
     setSubmittedNow(false);
     setMobileSub(0);
-    setLiveTimedRun(false);
-  }, [activeCase.profileId]);
+    setLiveTimedRun(activeCase.code === "TESTE-004");
+  }, [activeCase.profileId, activeCase.code]);
 
   useEffect(() => {
     if (activeCase.status === "approved" || activeCase.status === "rejected") return;
@@ -143,10 +167,29 @@ export function OnboardingFlow({
     return latest?.status === "rejected" ? latest : null;
   }, [activeCase.documents]);
 
-  const hasOpenAnalystRequest = useMemo(
-    () => (activeCase.resubmissionRequests ?? []).some((r) => !r.resolved),
+  const anyRejectedEntry = useMemo(() => {
+    for (const doc of activeCase.documents) {
+      const latest = doc.versions[doc.versions.length - 1];
+      if (latest?.status === "rejected") {
+        return { category: doc.category, version: latest };
+      }
+    }
+    return null;
+  }, [activeCase.documents]);
+
+  const missingRequiredDocs = useMemo(() => {
+    return activeCase.documents.filter(
+      (d) =>
+        d.versions.length === 0 &&
+        !(d.category === "contract" && form.acceptedTerms && form.understoodEnglishTerms),
+    );
+  }, [activeCase.documents, form.acceptedTerms, form.understoodEnglishTerms]);
+
+  const openAnalystRequests = useMemo(
+    () => (activeCase.resubmissionRequests ?? []).filter((r) => !r.resolved),
     [activeCase.resubmissionRequests],
   );
+  const hasOpenAnalystRequest = openAnalystRequests.length > 0;
 
   const narrowSplitActive = isNarrow && (step === 1 || step === 2) && !fromReview;
 
@@ -161,18 +204,73 @@ export function OnboardingFlow({
         ? `Há ${issues.length} campo(s) com erro — corrija antes de enviar.`
         : `There are ${issues.length} field error(s) — fix them before submitting.`;
     }
-    if (rejectedAddressDoc) {
+    if (anyRejectedEntry) {
       return isPt
-        ? "Reenvie o comprovante de residência antes de enviar."
-        : "Re-upload your proof of address before submitting.";
+        ? `Reenvie o documento rejeitado (${CATEGORY_LABELS[anyRejectedEntry.category].pt}) na etapa 3 antes de enviar.`
+        : `Re-upload the rejected document (${CATEGORY_LABELS[anyRejectedEntry.category].en}) on step 3 before submitting.`;
+    }
+    if (hasOpenAnalystRequest) {
+      const cats = openAnalystRequests.map((r) => CATEGORY_LABELS[r.category][locale]).join(", ");
+      return isPt
+        ? `Há pedido de reenvio aberto pelo analista (${cats}) — envie nova versão na etapa 3.`
+        : `Open analyst re-upload request (${cats}) — upload a new version on step 3.`;
+    }
+    if (missingRequiredDocs.length > 0) {
+      const cats = missingRequiredDocs.map((d) => CATEGORY_LABELS[d.category][locale]).join(", ");
+      return isPt
+        ? `Envie os documentos obrigatórios pendentes (${cats}) na etapa 3.`
+        : `Upload the missing required documents (${cats}) on step 3.`;
     }
     return null;
-  }, [form.acceptedTerms, form.understoodEnglishTerms, issues.length, rejectedAddressDoc, isPt]);
+  }, [
+    form.acceptedTerms,
+    form.understoodEnglishTerms,
+    issues.length,
+    anyRejectedEntry,
+    hasOpenAnalystRequest,
+    openAnalystRequests,
+    missingRequiredDocs,
+    isPt,
+    locale,
+  ]);
 
   function scrollStepIntoView() {
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
+  }
+
+  function getCurrentStepBlockingIssues() {
+    if (step === 1) {
+      if (narrowSplitActive) {
+        const subFields: Array<Array<keyof InvestorFormData>> = [
+          ["fullName"],
+          ["cpf", "birthDate"],
+          ["email"],
+        ];
+        const activeFields = subFields[mobileSub] ?? [];
+        return issues.filter((i) => activeFields.includes(i.field as keyof InvestorFormData));
+      }
+      return issues.filter((i) =>
+        ["fullName", "cpf", "birthDate", "email"].includes(i.field),
+      );
+    }
+    if (step === 2) {
+      if (narrowSplitActive) {
+        if (mobileSub === 0) return issues.filter((i) => i.field === "cep");
+        if (mobileSub === 1) {
+          return form.street.trim().length < 5
+            ? issues.filter((i) => i.field === "street")
+            : [];
+        }
+        return issues.filter((i) => i.field === "street");
+      }
+      return issues.filter((i) => ["cep", "street"].includes(i.field));
+    }
+    if (step === 4) {
+      return issues.filter((i) => i.field === "estimatedInitialDepositUsd");
+    }
+    return [];
   }
 
   async function goToStep(nextStep: number, options?: { fromReviewEdit?: boolean; sub?: number }) {
@@ -181,13 +279,31 @@ export function OnboardingFlow({
     setFromReview(Boolean(options?.fromReviewEdit));
     setSubmittedNow(false);
     setFeedback(null);
+    setStepError(null);
     scrollStepIntoView();
     if (issues.length === 0) {
       await onSaveProgress({ form, currentStep: nextStep, activeUserSeconds: activeSeconds });
+    } else if (activeCase.code === "TESTE-004") {
+      await onSaveProgress({
+        draft: true,
+        form,
+        currentStep: nextStep,
+        activeUserSeconds: activeSeconds,
+      });
     }
   }
 
   async function handleNext() {
+    const blocking = getCurrentStepBlockingIssues();
+    if (blocking.length > 0) {
+      setStepError(
+        isPt
+          ? `Corrija ${blocking.length} campo(s) antes de avançar: ${blocking[0].message.pt}`
+          : `Fix ${blocking.length} field(s) before continuing: ${blocking[0].message.en}`,
+      );
+      return;
+    }
+    setStepError(null);
     if (fromReview) {
       await goToStep(6);
       return;
@@ -257,17 +373,20 @@ export function OnboardingFlow({
     setCaptureError(null);
     setOcrProgress(5);
     try {
-      const result = await runBrowserOcr(
-        file,
-        category,
-        {
-          fullName: form.fullName,
-          cpf: form.cpf,
-          street: `${form.street}, ${form.city} - ${form.state}`,
-          cep: form.cep,
-        },
-        (pct) => setOcrProgress(pct),
-      );
+      const [result, previewDataUrl] = await Promise.all([
+        runBrowserOcr(
+          file,
+          category,
+          {
+            fullName: form.fullName,
+            cpf: form.cpf,
+            street: `${form.street}, ${form.city} - ${form.state}`,
+            cep: form.cep,
+          },
+          (pct) => setOcrProgress(pct),
+        ),
+        createClientImageThumbnail(file),
+      ]);
       setCaptureCategory(null);
       setPendingOcr({
         category,
@@ -279,6 +398,7 @@ export function OnboardingFlow({
         legible: result.legible,
         rawTextSnippet: result.rawTextSnippet,
         fields: result.fields,
+        previewDataUrl,
       });
     } catch {
       setCaptureError(
@@ -319,7 +439,7 @@ export function OnboardingFlow({
     try {
       const hasPopulatedField = pendingOcr.fields.some((f) => f.value.trim().length >= 3);
       const isGoodQuality = pendingOcr.legible && hasPopulatedField;
-      await onUploadDocument({
+      const versionId = await onUploadDocument({
         category: pendingOcr.category,
         fileName: pendingOcr.fileName,
         mimeType: pendingOcr.mimeType,
@@ -331,6 +451,9 @@ export function OnboardingFlow({
           ? pendingOcr.fields.filter((f) => f.value.trim().length > 0)
           : undefined,
       });
+      if (versionId && pendingOcr.previewDataUrl) {
+        saveLocalDocThumbnail(versionId, pendingOcr.previewDataUrl);
+      }
       setFeedback(
         isGoodQuality
           ? isPt
@@ -400,12 +523,24 @@ export function OnboardingFlow({
         simulatedReviewWaitSeconds={activeCase.metrics.simulatedReviewWaitSeconds}
         isLiveTimedRun={liveTimedRun}
         rejectedAddressDoc={rejectedAddressDoc}
+        anyRejectedDoc={anyRejectedEntry?.version ?? null}
         hasOpenAnalystRequest={hasOpenAnalystRequest}
         busy={busy}
         onSelectStep={(s) => void goToStep(s)}
         onStartTimedRunFromZero={() => void handleStartTimedRunFromZero()}
         onResubmitCleanAddress={() => void handleResubmitCleanAddress()}
+        onOpenDataMatrix={() => setMatrixOpen(true)}
       />
+
+      {stepError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-rose-500/35 bg-[var(--vp-danger-soft)] px-4 py-3 text-[13px] text-[var(--vp-danger-text)]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 text-[var(--vp-danger)]" />
+          <span>{stepError}</span>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -449,6 +584,7 @@ export function OnboardingFlow({
           <div className="px-6 pb-7 pt-5 sm:px-7">
             {(step === 1 || step === 2) && (
               <OnboardingStepIdentity
+                key={activeCase.profileId}
                 step={step}
                 locale={locale}
                 whyNeededLabel={dict.whyNeeded}
@@ -496,6 +632,7 @@ export function OnboardingFlow({
                 locale={locale}
                 whyNeededLabel={dict.whyNeeded}
                 form={form}
+                issues={issues}
                 legalGlossary={legalGlossary}
                 onChangeForm={setForm}
               />
@@ -583,10 +720,11 @@ export function OnboardingFlow({
         />
       </div>
 
-      {/* Document Capture Modal (File + Real Tesseract.js OCR + Phone QR Demo) */}
+      {/* Document Capture Modal (File + Real Tesseract.js OCR + Live Phone Resume QR) */}
       <DocumentCaptureModal
         open={captureCategory !== null}
         category={captureCategory}
+        profileCode={activeCase.code}
         locale={locale}
         busy={busy}
         ocrProgress={ocrProgress}
@@ -600,10 +738,19 @@ export function OnboardingFlow({
       <ResumeLaterModal
         open={resumeOpen}
         locale={locale}
+        profileCode={activeCase.code}
         defaultEmail={form.email}
         currentStep={step}
         onClose={() => setResumeOpen(false)}
         onSendResumeLink={handleSendResumeLink}
+      />
+
+      {/* Full Data & Document Matrix Transparency Modal (D-4 Rubric) */}
+      <DataDocumentMatrixModal
+        open={matrixOpen}
+        locale={locale}
+        documentMatrix={documentMatrix}
+        onClose={() => setMatrixOpen(false)}
       />
     </div>
   );

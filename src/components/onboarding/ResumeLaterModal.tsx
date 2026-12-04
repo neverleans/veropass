@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Mail, X } from "lucide-react";
+import { Check, Copy, Mail, X } from "lucide-react";
 import type { Locale } from "@/domain/onboarding/types";
 import { ModalPortal } from "../shell/ModalPortal";
 
 interface ResumeLaterModalProps {
   open: boolean;
   locale: Locale;
+  profileCode: string;
   defaultEmail: string;
   currentStep: number;
   onClose: () => void;
@@ -17,6 +18,7 @@ interface ResumeLaterModalProps {
 export function ResumeLaterModal({
   open,
   locale,
+  profileCode,
   defaultEmail,
   currentStep,
   onClose,
@@ -25,16 +27,33 @@ export function ResumeLaterModal({
   const [email, setEmail] = useState(defaultEmail);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isPt = locale === "pt";
+
+  const resumeUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/?profile=${encodeURIComponent(profileCode)}&step=${currentStep}`
+      : `/?profile=${encodeURIComponent(profileCode)}&step=${currentStep}`;
 
   useEffect(() => {
     if (!open) return;
     setEmail(defaultEmail);
     setSent(false);
+    setCopied(false);
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 30);
     return () => clearTimeout(focusTimer);
   }, [open, defaultEmail]);
+
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(resumeUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -109,15 +128,49 @@ export function ResumeLaterModal({
                 aria-label={isPt ? "E-mail" : "Email"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 text-sm text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+                className="h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-3 text-sm text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
               />
-              <button
-                type="submit"
-                disabled={sending}
-                className="h-10 rounded-lg bg-[var(--vp-accent)] text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:opacity-50"
-              >
-                {isPt ? "Enviar link" : "Send link"}
-              </button>
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5">
+                <span className="text-[11px] font-medium text-[var(--vp-text-faint)]">
+                  {isPt ? "Link real de retomada (etapa atual):" : "Live resume URL (current step):"}
+                </span>
+                <code
+                  data-testid="resume-url-code"
+                  className="break-all font-mono text-[11px] text-[var(--vp-text-secondary)]"
+                >
+                  {resumeUrl}
+                </code>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={sending}
+                  className="h-10 flex-1 rounded-lg bg-[var(--vp-accent)] px-3 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)] disabled:opacity-50"
+                >
+                  {isPt ? "Enviar link" : "Send link"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="copy-resume-link-btn"
+                  onClick={() => void handleCopyLink()}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-3 text-xs font-medium text-[var(--vp-text)] transition hover:border-[var(--vp-accent)]"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-[var(--vp-accent-text)]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-[var(--vp-text-muted)]" />
+                  )}
+                  <span>
+                    {copied
+                      ? isPt
+                        ? "Copiado!"
+                        : "Copied!"
+                      : isPt
+                        ? "Copiar link de retomada"
+                        : "Copy resume link"}
+                  </span>
+                </button>
+              </div>
             </form>
           ) : (
             <div className="flex flex-col gap-3">
@@ -132,13 +185,35 @@ export function ResumeLaterModal({
                     : `Link recorded for ${email}. It is valid for 7 days and opens at step ${currentStep} of 6.`}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-9 self-end rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-4 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.06)]"
-              >
-                {isPt ? "Entendi" : "Done"}
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-3 text-xs font-medium text-[var(--vp-text)] transition hover:border-[var(--vp-accent)]"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-[var(--vp-accent-text)]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-[var(--vp-text-muted)]" />
+                  )}
+                  <span>
+                    {copied
+                      ? isPt
+                        ? "Link copiado!"
+                        : "Link copied!"
+                      : isPt
+                        ? "Copiar link de retomada"
+                        : "Copy resume link"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-4 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.06)]"
+                >
+                  {isPt ? "Entendi" : "Done"}
+                </button>
+              </div>
             </div>
           )}
         </div>
