@@ -313,6 +313,7 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
     await expect(page.getByText("AdverseMediaAgent").nth(1)).toBeVisible();
 
     await selectDemoProfile(page, "TESTE-001");
+    await expect(page.locator("header").getByText("Mariana Costa Silva")).toBeVisible();
     await page.getByRole("button", { name: /Solicitar Reenvio de Documento/ }).click();
     const composer = page.getByTestId("resubmission-composer");
     await expect(composer).toBeVisible();
@@ -334,6 +335,14 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
   test("8. PR #12 audit regressions: mobile modal centering, zero EN dynamic PT leaks, side-by-side 403/401, & revoked Passport state", async ({
     page,
   }) => {
+    // 0. Real-user validation fix (PR #13): 1-click "Cronometrar do zero (00:00)" resets timer & jumps to Step 1
+    await page.goto("/");
+    await expect(page.getByTestId("onboarding-timer-mode")).toContainText("demo pré-preenchida");
+    await page.getByTestId("reset-timer-from-zero").click();
+    await expect(page.getByTestId("onboarding-timer-mode")).toContainText("teste ao vivo");
+    await expect(page.getByTestId("onboarding-active-timer")).toHaveText(/^0m 0[0-5]s$/);
+    await expect(page.getByRole("heading", { name: "1. Identidade" })).toBeVisible();
+
     // 1. Mobile (390x844): Upload modal centers cleanly inside viewport (never clipped off-screen)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");

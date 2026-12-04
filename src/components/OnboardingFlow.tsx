@@ -101,6 +101,7 @@ export function OnboardingFlow({
   const [submittedNow, setSubmittedNow] = useState(false);
   const [isNarrow, setIsNarrow] = useState(false);
   const [mobileSub, setMobileSub] = useState(0);
+  const [liveTimedRun, setLiveTimedRun] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -125,6 +126,7 @@ export function OnboardingFlow({
     setFromReview(false);
     setSubmittedNow(false);
     setMobileSub(0);
+    setLiveTimedRun(false);
   }, [activeCase.profileId]);
 
   useEffect(() => {
@@ -369,6 +371,23 @@ export function OnboardingFlow({
     });
   }
 
+  async function handleStartTimedRunFromZero() {
+    setBusy(true);
+    try {
+      setLiveTimedRun(true);
+      setActiveSeconds(0);
+      setStep(1);
+      setMobileSub(0);
+      setFromReview(false);
+      setSubmittedNow(false);
+      setFeedback(null);
+      scrollStepIntoView();
+      await onSaveProgress({ currentStep: 1, activeUserSeconds: 0 });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const isFirstControl = step <= 1 && (!narrowSplitActive || mobileSub === 0);
 
   return (
@@ -379,10 +398,12 @@ export function OnboardingFlow({
         step={step}
         activeSeconds={activeSeconds}
         simulatedReviewWaitSeconds={activeCase.metrics.simulatedReviewWaitSeconds}
+        isLiveTimedRun={liveTimedRun}
         rejectedAddressDoc={rejectedAddressDoc}
         hasOpenAnalystRequest={hasOpenAnalystRequest}
         busy={busy}
         onSelectStep={(s) => void goToStep(s)}
+        onStartTimedRunFromZero={() => void handleStartTimedRunFromZero()}
         onResubmitCleanAddress={() => void handleResubmitCleanAddress()}
       />
 

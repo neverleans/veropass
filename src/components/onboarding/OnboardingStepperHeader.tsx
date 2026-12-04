@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Clock, Hourglass } from "lucide-react";
+import { AlertTriangle, Check, Clock, Hourglass, RotateCcw } from "lucide-react";
 import type { Locale, VaultDocumentVersion } from "@/domain/onboarding/types";
 import type ptDict from "@/messages/pt.json";
 import { formatDurationMmSs } from "../shell/types";
@@ -13,10 +13,12 @@ interface Props {
   step: number;
   activeSeconds: number;
   simulatedReviewWaitSeconds: number;
+  isLiveTimedRun: boolean;
   rejectedAddressDoc: VaultDocumentVersion | null;
   hasOpenAnalystRequest: boolean;
   busy: boolean;
   onSelectStep: (step: number) => void;
+  onStartTimedRunFromZero: () => void;
   onResubmitCleanAddress: () => void;
 }
 
@@ -26,10 +28,12 @@ export function OnboardingStepperHeader({
   step,
   activeSeconds,
   simulatedReviewWaitSeconds,
+  isLiveTimedRun,
   rejectedAddressDoc,
   hasOpenAnalystRequest,
   busy,
   onSelectStep,
+  onStartTimedRunFromZero,
   onResubmitCleanAddress,
 }: Props) {
   const isPt = locale === "pt";
@@ -37,16 +41,55 @@ export function OnboardingStepperHeader({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Compact Inline Active vs. Review Timers (D-4 metric) */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[var(--vp-text-muted)]">
-        <span className="inline-flex items-center gap-1.5">
+      {/* Compact Inline Active vs. Review Timers (D-4 metric + 1-click real-user 00:00 stopwatch) */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[var(--vp-text-muted)]">
+        <span className="inline-flex flex-wrap items-center gap-1.5">
           <Clock className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
           <span>{dict.timers.active}</span>
-          <span className="font-mono font-medium tabular-nums text-[var(--vp-text)]">
+          <span
+            data-testid="onboarding-active-timer"
+            className="font-mono font-medium tabular-nums text-[var(--vp-text)]"
+          >
             {formatDurationMmSs(activeSeconds)}
           </span>
           <span className="text-[var(--vp-text-faint)]">{dict.timers.goal}</span>
+          <span
+            data-testid="onboarding-timer-mode"
+            className={`inline-flex items-center gap-1 text-[11px] ${
+              isLiveTimedRun ? "font-medium text-[var(--vp-accent-text)]" : "text-[var(--vp-text-faint)]"
+            }`}
+          >
+            {isLiveTimedRun ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-[var(--vp-accent)]"
+                />
+                <span>{isPt ? "teste ao vivo" : "live test"}</span>
+              </>
+            ) : (
+              <span>{isPt ? "(demo pré-preenchida)" : "(pre-filled demo)"}</span>
+            )}
+          </span>
         </span>
+        <button
+          type="button"
+          data-testid="reset-timer-from-zero"
+          disabled={busy}
+          onClick={onStartTimedRunFromZero}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-accent)] hover:text-[var(--vp-text)] disabled:opacity-50"
+        >
+          <RotateCcw className="h-3 w-3 text-[var(--vp-accent-text)]" />
+          <span>
+            {isLiveTimedRun
+              ? isPt
+                ? "Zerar (00:00)"
+                : "Restart (00:00)"
+              : isPt
+                ? "Cronometrar do zero (00:00)"
+                : "Time from 00:00"}
+          </span>
+        </button>
         <span className="inline-flex items-center gap-1.5">
           <Hourglass className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
           <span>{dict.timers.reviewWait}</span>
