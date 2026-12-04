@@ -210,7 +210,7 @@ export function AppNavigation({
       {/* Desktop Left Sticky Sidebar (248px) */}
       <aside
         aria-label="VeroPass"
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--vp-border)] lg:bg-[var(--vp-bg)] lg:px-3 lg:py-4"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-[var(--vp-border)] lg:bg-[var(--vp-sidebar)] lg:px-3 lg:py-4"
       >
         <div
           data-testid="veropass-brand-desktop"
@@ -234,10 +234,10 @@ export function AppNavigation({
                     type="button"
                     onClick={() => onSelectPage(key)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] font-medium transition ${
+                    className={`flex h-9 w-full items-center gap-2.5 rounded-lg border-l-[3px] px-2.5 text-left text-[13.5px] font-medium transition ${
                       active
-                        ? "bg-[rgba(var(--vp-ink-rgb),0.06)] text-[var(--vp-text)]"
-                        : "text-[var(--vp-text-muted)] hover:bg-[rgba(var(--vp-ink-rgb),0.04)] hover:text-[var(--vp-text)]"
+                        ? "border-[var(--vp-accent)] bg-[var(--vp-accent-soft)] text-[var(--vp-text)]"
+                        : "border-transparent text-[var(--vp-text-muted)] hover:bg-[rgba(var(--vp-ink-rgb),0.05)] hover:text-[var(--vp-text)]"
                     }`}
                   >
                     <Icon
@@ -279,9 +279,9 @@ export function AppNavigation({
               onClick={() => setDesktopMenuOpen((prev) => !prev)}
               aria-haspopup="listbox"
               aria-expanded={desktopMenuOpen}
-              className="flex w-full items-center gap-2.5 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2.5 py-2 text-left text-[var(--vp-text)] transition hover:border-[var(--vp-border-strong)]"
+              className="flex w-full items-center gap-2.5 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 py-2 text-left text-[var(--vp-text)] transition hover:border-[var(--vp-accent)]"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[rgba(var(--vp-ink-rgb),0.06)] text-[11px] font-bold text-[var(--vp-text-secondary)]">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[rgba(var(--vp-ink-rgb),0.08)] text-[11px] font-bold text-[var(--vp-text-secondary)]">
                 {initials}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
@@ -306,7 +306,7 @@ export function AppNavigation({
             <div
               role="group"
               aria-label={dict.nav.languageAria}
-              className="flex flex-1 rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)] p-0.5"
+              className="flex flex-1 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] p-0.5"
             >
               <button
                 type="button"
@@ -314,7 +314,7 @@ export function AppNavigation({
                 onClick={() => onChangeLocale("pt")}
                 className={`h-7 flex-1 rounded-md px-2 text-xs font-medium transition ${
                   locale === "pt"
-                    ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
+                    ? "bg-[var(--vp-accent-soft)] font-semibold text-[var(--vp-accent-text)]"
                     : "text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
                 }`}
               >
@@ -326,7 +326,7 @@ export function AppNavigation({
                 onClick={() => onChangeLocale("en")}
                 className={`h-7 flex-1 rounded-md px-2 text-xs font-medium transition ${
                   locale === "en"
-                    ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
+                    ? "bg-[var(--vp-accent-soft)] font-semibold text-[var(--vp-accent-text)]"
                     : "text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
                 }`}
               >
@@ -340,7 +340,7 @@ export function AppNavigation({
               onClick={onToggleTheme}
               aria-label={themeLabel}
               title={themeLabel}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] bg-transparent text-[var(--vp-text-muted)] transition hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-accent)] hover:text-[var(--vp-text)]"
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
@@ -351,7 +351,7 @@ export function AppNavigation({
               onClick={onRequestReset}
               aria-label={dict.nav.resetAria}
               title={dict.nav.resetAria}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] bg-transparent text-[var(--vp-text-muted)] transition hover:border-[var(--vp-border-strong)] hover:text-[var(--vp-text)]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-accent)] hover:text-[var(--vp-text)]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
@@ -364,7 +364,7 @@ export function AppNavigation({
       </aside>
 
       {/* Mobile Sticky Header & Scrollable Nav Strip */}
-      <div className="sticky top-0 z-20 border-b border-[var(--vp-border)] bg-[var(--vp-bg)] lg:hidden">
+      <div className="vp-no-print sticky top-0 z-20 border-b border-[var(--vp-border)] bg-[var(--vp-sidebar)] lg:hidden">
         <div className="flex items-center gap-1.5 px-3 py-2.5">
           <div
             data-testid="veropass-brand-mobile"
@@ -383,7 +383,7 @@ export function AppNavigation({
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-haspopup="listbox"
               aria-expanded={mobileMenuOpen}
-              className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2 font-mono text-[11px] text-[var(--vp-text)]"
+              className="flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2 font-mono text-[11px] text-[var(--vp-text)]"
             >
               <span>{activeProfileCode}</span>
               <ChevronsUpDown className="h-3 w-3 text-[var(--vp-text-faint)]" />
@@ -399,7 +399,7 @@ export function AppNavigation({
           <div
             role="group"
             aria-label={dict.nav.languageAria}
-            className="flex shrink-0 rounded-lg bg-[rgba(var(--vp-ink-rgb),0.04)] p-0.5"
+            className="flex shrink-0 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] p-0.5"
           >
             <button
               type="button"
@@ -407,7 +407,7 @@ export function AppNavigation({
               onClick={() => onChangeLocale("pt")}
               className={`h-7 rounded-md px-1.5 text-[11px] font-medium ${
                 locale === "pt"
-                  ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
+                  ? "bg-[var(--vp-accent-soft)] font-semibold text-[var(--vp-accent-text)]"
                   : "text-[var(--vp-text-muted)]"
               }`}
             >
@@ -419,7 +419,7 @@ export function AppNavigation({
               onClick={() => onChangeLocale("en")}
               className={`h-7 rounded-md px-1.5 text-[11px] font-medium ${
                 locale === "en"
-                  ? "bg-[rgba(var(--vp-ink-rgb),0.09)] text-[var(--vp-text)]"
+                  ? "bg-[var(--vp-accent-soft)] font-semibold text-[var(--vp-accent-text)]"
                   : "text-[var(--vp-text-muted)]"
               }`}
             >
@@ -433,7 +433,7 @@ export function AppNavigation({
             onClick={onToggleTheme}
             aria-label={themeLabel}
             title={themeLabel}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] text-[var(--vp-text-muted)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-text-secondary)]"
           >
             {theme === "light" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </button>
@@ -444,7 +444,7 @@ export function AppNavigation({
             onClick={onRequestReset}
             aria-label={dict.nav.resetAria}
             title={dict.nav.resetAria}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border)] text-[var(--vp-text-muted)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-text-secondary)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -463,13 +463,17 @@ export function AppNavigation({
                   type="button"
                   onClick={() => onSelectPage(key)}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
                     active
-                      ? "bg-[rgba(var(--vp-ink-rgb),0.08)] text-[var(--vp-text)]"
-                      : "text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
+                      ? "border-[var(--vp-accent)] bg-[var(--vp-accent-soft)] text-[var(--vp-text)]"
+                      : "border-transparent text-[var(--vp-text-muted)] hover:text-[var(--vp-text)]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <Icon
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      active ? "text-[var(--vp-accent-text)]" : ""
+                    }`}
+                  />
                   <span>{label}</span>
                   {alertDot && (
                     <span
@@ -483,7 +487,7 @@ export function AppNavigation({
           </nav>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--vp-bg)] to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--vp-sidebar)] to-transparent"
           />
         </div>
       </div>

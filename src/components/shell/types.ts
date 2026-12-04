@@ -12,7 +12,7 @@ export type LegacyTabKey = "onboarding" | "vault" | "analyst" | "passport";
 
 export type ThemeMode = "dark" | "light";
 
-export type ProfileCode = "TESTE-001" | "TESTE-002" | "TESTE-003";
+export type ProfileCode = "TESTE-001" | "TESTE-002" | "TESTE-003" | "TESTE-004";
 
 export interface DemoProfileSummary {
   profileId: string;
@@ -53,4 +53,12 @@ export function formatDurationMmSs(totalSeconds: number): string {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${mins}m ${String(secs).padStart(2, "0")}s`;
+}
+
+export function formatWaitDuration(seconds: number): string {
+  const mins = Math.max(1, Math.round(seconds / 60));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return `${hours}h ${String(rem).padStart(2, "0")}min`;
 }

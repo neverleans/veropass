@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, ArrowRight } from "lucide-react";
+import { AlertTriangle, Check, ArrowRight, X } from "lucide-react";
 import type { DocumentRequirement, InvestorCase, Locale } from "@/domain/onboarding/types";
 import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type { IssuedSdJwtCredential } from "@/domain/credentials/sd-jwt";
@@ -16,7 +16,7 @@ interface StatusViewProps {
   documentMatrix: DocumentRequirement[];
   credential: IssuedSdJwtCredential | null;
   auditLog: AuditLogEntry[];
-  onNavigatePage: (page: AppPageKey) => void;
+  onNavigatePage: (page: AppPageKey, step?: number) => void;
 }
 
 interface NotificationItem {
@@ -207,13 +207,13 @@ export function StatusView({
 
               const color = isDone
                 ? isRejectedEnd
-                  ? "var(--vp-danger)"
+                  ? "var(--vp-danger-solid)"
                   : "var(--vp-accent)"
                 : isWarn
                   ? "var(--vp-warn)"
                   : isCurrent
                     ? "var(--vp-info)"
-                    : "rgba(var(--vp-ink-rgb), 0.2)";
+                    : "rgba(var(--vp-ink-rgb), 0.28)";
 
               return (
                 <li key={step.title} className="flex gap-3">
@@ -222,11 +222,19 @@ export function StatusView({
                       className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
                       style={
                         isDone
-                          ? { backgroundColor: color, color: "var(--vp-accent-fg)" }
+                          ? {
+                              backgroundColor: color,
+                              color: isRejectedEnd ? "#ffffff" : "var(--vp-accent-fg)",
+                            }
                           : { boxShadow: `inset 0 0 0 2px ${color}` }
                       }
                     >
-                      {isDone && <Check className="h-3 w-3 stroke-[2.5]" />}
+                      {isDone &&
+                        (isRejectedEnd ? (
+                          <X className="h-3 w-3 stroke-[2.5]" />
+                        ) : (
+                          <Check className="h-3 w-3 stroke-[2.5]" />
+                        ))}
                     </span>
                     {!isLast && (
                       <span
@@ -294,7 +302,7 @@ export function StatusView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onNavigatePage("onboarding")}
+                  onClick={() => onNavigatePage("onboarding", 3)}
                   className="h-9 shrink-0 rounded-lg bg-[var(--vp-accent)] px-3.5 text-[13px] font-semibold text-[var(--vp-accent-fg)] transition hover:bg-[var(--vp-accent-hover)]"
                 >
                   {sv.fixNow}

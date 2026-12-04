@@ -21,63 +21,73 @@
   --color-vp-ice: #e9edf3;
 }
 
-/* Semantic Dark (default) & Light design tokens */
+/* Semantic Dark (default) & Light design tokens — WCAG 2.1 AA (>= 4.5:1 text) & SC 1.4.11 (>= 3.0:1 UI controls) */
 :root {
-  --vp-bg: #0b0e14;
-  --vp-surface: #11151d;
-  --vp-surface-raised: #151a23;
-  --vp-surface-subtle: #1a2029;
-  --vp-text: #e9edf3;
-  --vp-text-secondary: #c4cbd5;
-  --vp-text-muted: #9aa4b2;
-  --vp-text-faint: #7d8694;
-  --vp-text-disabled: #5f6875;
+  --vp-bg: #070a10;
+  --vp-sidebar: #0b1019;
+  --vp-surface: #111827;
+  --vp-surface-raised: #1b2436;
+  --vp-surface-subtle: #1f2a3f;
+  --vp-input-bg: #0a0f1a;
+  --vp-text: #f8fafc;
+  --vp-text-secondary: #dbe4f0;
+  --vp-text-muted: #a8b6c9;
+  --vp-text-faint: #93a4bc;
+  --vp-text-disabled: #6d7c94;
   --vp-ink-rgb: 255, 255, 255;
-  --vp-border: rgba(255, 255, 255, 0.07);
-  --vp-border-strong: rgba(255, 255, 255, 0.14);
+  --vp-border: #263248;
+  --vp-border-strong: #607699;
   --vp-accent: #10b981;
   --vp-accent-hover: #34d399;
-  --vp-accent-fg: #04150e;
+  --vp-accent-fg: #03150e;
   --vp-accent-text: #6ee7b7;
-  --vp-accent-soft: rgba(16, 185, 129, 0.12);
+  --vp-accent-soft: rgba(16, 185, 129, 0.14);
   --vp-warn: #f5b544;
-  --vp-warn-text: #f3e6cc;
-  --vp-warn-soft: rgba(245, 181, 68, 0.1);
+  --vp-warn-fg: #1a1204;
+  --vp-warn-text: #fde68a;
+  --vp-warn-soft: rgba(245, 181, 68, 0.14);
   --vp-danger: #f87171;
+  --vp-danger-solid: #b91c1c;
   --vp-danger-text: #fecaca;
-  --vp-danger-soft: rgba(248, 113, 113, 0.1);
+  --vp-danger-soft: rgba(248, 113, 113, 0.14);
   --vp-info: #7aa2f7;
-  --vp-info-soft: rgba(122, 162, 247, 0.12);
+  --vp-info-soft: rgba(122, 162, 247, 0.15);
+  --vp-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 26px -18px rgba(0, 0, 0, 0.78);
   color-scheme: dark;
 }
 
 :root[data-theme="light"],
 [data-theme="light"] {
-  --vp-bg: #f5f6f8;
+  --vp-bg: #f1f4f9;
+  --vp-sidebar: #e8edf5;
   --vp-surface: #ffffff;
-  --vp-surface-raised: #eef1f5;
-  --vp-surface-subtle: #e6eaf0;
-  --vp-text: #0f1720;
-  --vp-text-secondary: #2b3440;
-  --vp-text-muted: #4f5a68;
-  --vp-text-faint: #5d6876;
+  --vp-surface-raised: #f8fafc;
+  --vp-surface-subtle: #e2e8f0;
+  --vp-input-bg: #ffffff;
+  --vp-text: #0f172a;
+  --vp-text-secondary: #1e293b;
+  --vp-text-muted: #475569;
+  --vp-text-faint: #526074;
   --vp-text-disabled: #8a94a2;
   --vp-ink-rgb: 15, 23, 32;
-  --vp-border: rgba(15, 23, 32, 0.09);
-  --vp-border-strong: rgba(15, 23, 32, 0.18);
+  --vp-border: #cbd5e1;
+  --vp-border-strong: #7b8a9e;
   --vp-accent: #047857;
-  --vp-accent-hover: #059669;
+  --vp-accent-hover: #065f46;
   --vp-accent-fg: #ffffff;
   --vp-accent-text: #047857;
-  --vp-accent-soft: rgba(4, 120, 87, 0.1);
-  --vp-warn: #b45309;
+  --vp-accent-soft: rgba(4, 120, 87, 0.10);
+  --vp-warn: #92400e;
+  --vp-warn-fg: #ffffff;
   --vp-warn-text: #78350f;
-  --vp-warn-soft: rgba(180, 83, 9, 0.09);
-  --vp-danger: #dc2626;
+  --vp-warn-soft: rgba(180, 83, 9, 0.10);
+  --vp-danger: #b91c1c;
+  --vp-danger-solid: #b91c1c;
   --vp-danger-text: #991b1b;
-  --vp-danger-soft: rgba(220, 38, 38, 0.09);
-  --vp-info: #2f5bd3;
-  --vp-info-soft: rgba(47, 91, 211, 0.1);
+  --vp-danger-soft: rgba(185, 28, 28, 0.10);
+  --vp-info: #1d4ed8;
+  --vp-info-soft: rgba(29, 78, 216, 0.10);
+  --vp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 22px -14px rgba(15, 23, 42, 0.14);
   color-scheme: light;
 }
 
@@ -116,22 +126,26 @@
   background-image: linear-gradient(90deg, #047857 0%, #0f766e 50%, #0e7490 100%);
 }
 
+:root[data-theme="light"] .vp-passport-surface .vp-wordmark-accent,
+:root[data-theme="light"] [data-preserve-dark="true"] .vp-wordmark-accent,
 .vp-passport-surface .vp-wordmark-accent,
 [data-preserve-dark="true"] .vp-wordmark-accent {
   background-image: linear-gradient(90deg, #6ee7b7 0%, #99f6e4 50%, #67e8f9 100%);
 }
 
-/* Minimalist panel surfaces */
+/* Minimalist panel surfaces with crisp theme-aware elevation */
 .vp-card {
   background-color: var(--vp-surface);
   border: 1px solid var(--vp-border);
   border-radius: 0.75rem;
+  box-shadow: var(--vp-card-shadow);
 }
 
 .vp-card-raised {
   background-color: var(--vp-surface-raised);
   border: 1px solid var(--vp-border-strong);
   border-radius: 0.875rem;
+  box-shadow: var(--vp-card-shadow);
 }
 
 /* Legacy glass surfaces mapped cleanly to minimalist semantic tokens */
@@ -217,5 +231,20 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-focus-in {
     animation: none;
+  }
+}
+
+@media print {
+  aside[aria-label="VeroPass"],
+  .vp-no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .vp-card {
+    box-shadow: none !important;
+    break-inside: avoid;
   }
 }
