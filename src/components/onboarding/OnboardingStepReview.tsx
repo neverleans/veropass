@@ -32,7 +32,15 @@ export function OnboardingStepReview({
   const isPt = locale === "pt";
   const addrDoc = activeCase.documents.find((d) => d.category === "proof_of_address");
   const addrLatest = addrDoc?.versions[addrDoc.versions.length - 1];
-  const addrRejected = addrLatest?.status === "rejected";
+  const rejectedDocs = activeCase.documents.filter(
+    (d) => d.versions[d.versions.length - 1]?.status === "rejected",
+  );
+  const missingDocs = activeCase.documents.filter(
+    (d) =>
+      d.versions.length === 0 &&
+      !(d.category === "contract" && form.acceptedTerms && form.understoodEnglishTerms),
+  );
+  const openRequests = (activeCase.resubmissionRequests ?? []).filter((r) => !r.resolved);
   const addrMismatch =
     addrLatest?.status === "ocr_verified" &&
     addrLatest.extractedFields.some((field) => !field.matchesForm);
@@ -83,12 +91,12 @@ export function OnboardingStepReview({
   }> = [
     {
       label: isPt ? "Identidade" : "Identity",
-      value: `${form.fullName} · CPF ${form.cpf} · ${form.birthDate.split("-").reverse().join("/")}`,
+      value: `${form.fullName || "—"} · CPF ${form.cpf || "—"} · ${form.birthDate ? form.birthDate.split("-").reverse().join("/") : "—"}`,
       targetStep: 1,
     },
     {
       label: isPt ? "Endereço fiscal" : "Tax address",
-      value: `${form.street}, ${form.city}/${form.state} · ${form.cep} · ${formatCountryForLocale(form.taxResidencyCountry, locale)}`,
+      value: `${form.street || "—"}, ${form.city || "—"}/${form.state || "—"} · ${form.cep || "—"} · ${formatCountryForLocale(form.taxResidencyCountry, locale)}`,
       targetStep: 2,
     },
     {
@@ -96,18 +104,29 @@ export function OnboardingStepReview({
       value: activeCase.documents
         .map((d) => {
           const lv = d.versions[d.versions.length - 1];
-          return `${CATEGORY_LABELS[d.category][locale]} v${lv.version}`;
+          return lv
+            ? `${CATEGORY_LABELS[d.category][locale]} v${lv.version}`
+            : `${CATEGORY_LABELS[d.category][locale]} (${isPt ? "pendente" : "missing"})`;
         })
         .join(" · "),
-      warn: addrRejected
-        ? isPt
-          ? "Comprovante de residência ilegível — reenvie antes de enviar."
-          : "Proof of address unreadable — re-upload before submitting."
-        : addrMismatch
+      warn:
+        rejectedDocs.length > 0
           ? isPt
-            ? "Endereço do comprovante diverge da ficha — será revisado pelo analista."
-            : "Bill address differs from form — will be reviewed by the analyst."
-          : undefined,
+            ? `Documento rejeitado (${rejectedDocs.map((d) => CATEGORY_LABELS[d.category].pt).join(", ")}) — reenvie antes de enviar.`
+            : `Rejected document (${rejectedDocs.map((d) => CATEGORY_LABELS[d.category].en).join(", ")}) — re-upload before submitting.`
+          : openRequests.length > 0
+            ? isPt
+              ? `Pedido de reenvio aberto pelo analista (${openRequests.map((r) => CATEGORY_LABELS[r.category].pt).join(", ")}) — resolva antes de enviar.`
+              : `Open analyst re-upload request (${openRequests.map((r) => CATEGORY_LABELS[r.category].en).join(", ")}) — resolve before submitting.`
+            : missingDocs.length > 0
+              ? isPt
+                ? `Envie os documentos faltantes (${missingDocs.map((d) => CATEGORY_LABELS[d.category].pt).join(", ")}) na etapa 3.`
+                : `Upload missing documents (${missingDocs.map((d) => CATEGORY_LABELS[d.category].en).join(", ")}) on step 3.`
+              : addrMismatch
+                ? isPt
+                  ? "Endereço do comprovante diverge da ficha — será revisado pelo analista."
+                  : "Bill address differs from form — will be reviewed by the analyst."
+                : undefined,
       targetStep: 3,
     },
     {

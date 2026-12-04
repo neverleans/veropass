@@ -2,28 +2,32 @@
 
 import type { InvestorFormData, LegalGlossaryTerm, Locale } from "@/domain/onboarding/types";
 import { INCOME_BAND_LABELS, SOURCE_OF_FUNDS_LABELS } from "@/domain/onboarding/labels";
+import type { ValidationIssue } from "@/domain/onboarding/validators";
 
 interface Props {
   step: 4 | 5;
   locale: Locale;
   whyNeededLabel: string;
   form: InvestorFormData;
+  issues?: ValidationIssue[];
   legalGlossary: LegalGlossaryTerm[];
   onChangeForm: (next: InvestorFormData) => void;
 }
 
 const INPUT_CLASS =
-  "h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 text-sm text-[var(--vp-text)] transition focus:border-[var(--vp-accent)] focus:outline-none";
+  "h-10 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-3 text-sm text-[var(--vp-text)] transition focus:border-[var(--vp-accent)] focus:outline-none";
 
 export function OnboardingStepProfileTerms({
   step,
   locale,
   whyNeededLabel,
   form,
+  issues = [],
   legalGlossary,
   onChangeForm,
 }: Props) {
   const isPt = locale === "pt";
+  const depositIssue = issues.find((i) => i.field === "estimatedInitialDepositUsd");
 
   if (step === 4) {
     return (
@@ -85,6 +89,12 @@ export function OnboardingStepProfileTerms({
                 </option>
               ))}
             </select>
+            <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
+              {isPt
+                ? "Compatibiliza seu perfil financeiro com normas internacionais de suitability e PLD."
+                : "Aligns your financial profile with cross-border suitability and AML thresholds."}
+            </span>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -102,6 +112,17 @@ export function OnboardingStepProfileTerms({
               }
               className={`${INPUT_CLASS} font-mono`}
             />
+            <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
+              {isPt
+                ? "Define o nível de diligência regulatória (aportes >= US$ 50 mil acionam revisão humana reforçada)."
+                : "Sets regulatory due diligence depth (deposits >= US$ 50k trigger enhanced human review)."}
+            </span>
+            {depositIssue && (
+              <span role="alert" className="text-xs text-[var(--vp-danger)]">
+                {depositIssue.message[locale]} — {depositIssue.fixAction[locale]}
+              </span>
+            )}
           </div>
         </div>
 

@@ -1,11 +1,16 @@
 "use client";
 
-import { AlertTriangle, Check, Clock, Hourglass, RotateCcw } from "lucide-react";
+import { AlertTriangle, Check, Clock, FileCheck2, Hourglass, RotateCcw } from "lucide-react";
 import type { Locale, VaultDocumentVersion } from "@/domain/onboarding/types";
 import type ptDict from "@/messages/pt.json";
-import { formatDurationMmSs } from "../shell/types";
+import { formatDurationMmSs, formatWaitDuration } from "../shell/types";
 
 type Dict = typeof ptDict;
+
+const STEP_ESTIMATED_REMAINING: Record<Locale, string[]> = {
+  pt: ["~3 min", "~2 min 30s", "~2 min", "~1 min", "~45s", "~30s"],
+  en: ["~3 min", "~2 min 30s", "~2 min", "~1 min", "~45s", "~30s"],
+};
 
 interface Props {
   locale: Locale;
@@ -15,11 +20,13 @@ interface Props {
   simulatedReviewWaitSeconds: number;
   isLiveTimedRun: boolean;
   rejectedAddressDoc: VaultDocumentVersion | null;
+  anyRejectedDoc: VaultDocumentVersion | null;
   hasOpenAnalystRequest: boolean;
   busy: boolean;
   onSelectStep: (step: number) => void;
   onStartTimedRunFromZero: () => void;
   onResubmitCleanAddress: () => void;
+  onOpenDataMatrix: () => void;
 }
 
 export function OnboardingStepperHeader({
@@ -30,18 +37,23 @@ export function OnboardingStepperHeader({
   simulatedReviewWaitSeconds,
   isLiveTimedRun,
   rejectedAddressDoc,
+  anyRejectedDoc,
   hasOpenAnalystRequest,
   busy,
   onSelectStep,
   onStartTimedRunFromZero,
   onResubmitCleanAddress,
+  onOpenDataMatrix,
 }: Props) {
   const isPt = locale === "pt";
-  const showBanner = Boolean(rejectedAddressDoc || hasOpenAnalystRequest);
+  const bannerDoc = rejectedAddressDoc ?? anyRejectedDoc;
+  const showBanner = Boolean(bannerDoc || hasOpenAnalystRequest);
+  const progressPct = Math.round((Math.min(6, Math.max(1, step)) / 6) * 100);
+  const estRemaining = STEP_ESTIMATED_REMAINING[locale][Math.min(5, Math.max(0, step - 1))];
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Compact Inline Active vs. Review Timers (D-4 metric + 1-click real-user 00:00 stopwatch) */}
+      {/* Compact Inline Active vs. Review Timers + Data/Document Matrix Trigger */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[var(--vp-text-muted)]">
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <Clock className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
@@ -94,25 +106,67 @@ export function OnboardingStepperHeader({
           <Hourglass className="h-3.5 w-3.5 text-[var(--vp-text-faint)]" />
           <span>{dict.timers.reviewWait}</span>
           <span className="font-mono font-medium tabular-nums text-[var(--vp-text)]">
-            {formatDurationMmSs(simulatedReviewWaitSeconds)}
+            {formatWaitDuration(simulatedReviewWaitSeconds)}
           </span>
         </span>
+
+        <div className="flex-1" />
+
+        <button
+          type="button"
+          data-testid="open-data-matrix-modal"
+          onClick={onOpenDataMatrix}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 text-xs font-medium text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-accent)] hover:text-[var(--vp-text)]"
+        >
+          <FileCheck2 className="h-3.5 w-3.5 text-[var(--vp-accent-text)]" />
+          <span>{isPt ? "Matriz de Dados & Documentos" : "Data & Document Matrix"}</span>
+        </button>
+      </div>
+
+      {/* Visual Progress Bar + Estimated Time Remaining (D-4 Rubric) */}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-[var(--vp-text-secondary)]">
+            {isPt
+              ? `Etapa ${step} de 6 · Progresso ${progressPct}%`
+              : `Step ${step} of 6 · Progress ${progressPct}%`}
+          </span>
+          <span
+            data-testid="onboarding-est-remaining"
+            className="font-mono text-[11.5px] text-[var(--vp-text-muted)]"
+          >
+            {isPt ? `Tempo estimado restante: ${estRemaining}` : `Est. time remaining: ${estRemaining}`}
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={isPt ? "Progresso do cadastro" : "Onboarding progress"}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--vp-border)]"
+        >
+          <div
+            className="h-full rounded-full bg-[var(--vp-accent)] transition-all duration-300"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
       </div>
 
       {/* Zero-Data-Loss Recovery / Analyst Request Alert Banner */}
       {showBanner && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-[var(--vp-warn-soft)] px-3.5 py-3"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/35 bg-[var(--vp-warn-soft)] px-3.5 py-3"
         >
           <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--vp-warn)]" />
           <div className="min-w-[220px] flex-1 text-[13px] leading-snug text-[var(--vp-warn-text)]">
-            {rejectedAddressDoc ? (
+            {bannerDoc ? (
               <>
                 <span className="font-semibold text-[var(--vp-text)]">
-                  {rejectedAddressDoc.rejectionReason?.[locale]}
+                  {bannerDoc.rejectionReason?.[locale]}
                 </span>{" "}
-                <span>{rejectedAddressDoc.resubmissionHint?.[locale]}</span>
+                <span>{bannerDoc.resubmissionHint?.[locale]}</span>
               </>
             ) : isPt ? (
               "O analista pediu um novo envio de documento. Seus outros dados continuam salvos."
@@ -125,7 +179,7 @@ export function OnboardingStepperHeader({
               <button
                 type="button"
                 onClick={() => onSelectStep(3)}
-                className="h-8 rounded-lg border border-amber-500/40 bg-transparent px-3 text-xs font-semibold text-[var(--vp-warn)] transition hover:bg-amber-500/10"
+                className="h-8 rounded-lg border border-amber-500/45 bg-transparent px-3 text-xs font-semibold text-[var(--vp-warn)] transition hover:bg-amber-500/10"
               >
                 {isPt ? "Resolver" : "Fix now"}
               </button>

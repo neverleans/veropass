@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
+  Download,
   ExternalLink,
   Link2,
+  Printer,
   RefreshCw,
   ShieldCheck,
+  UserCheck,
   XCircle,
 } from "lucide-react";
 import { VeroPassMark } from "./VeroPassLogo";
+import { SyntheticDocPreview } from "./SyntheticDocPreview";
 import type {
   DocumentCategory,
   InvestorCase,
@@ -86,6 +92,7 @@ export function AnalystConsole({
   const [reqReason, setReqReason] = useState<ResubmissionReasonCode>("crop");
   const [reqCustomMessage, setReqCustomMessage] = useState("");
   const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
+  const [separationOpen, setSeparationOpen] = useState(true);
 
   useEffect(() => {
     if (!justificationEdited) {
@@ -181,12 +188,65 @@ export function AnalystConsole({
     }
   }
 
+  function handleExportDossierJson() {
+    const dossier = {
+      exportedAt: new Date().toISOString(),
+      syntheticNotice: "100% FICTÍCIO / SYNTHETIC DEMO DATA — HackLab Glina 2026 (Desafio 04)",
+      case: {
+        profileId: activeCase.profileId,
+        code: activeCase.code,
+        status: activeCase.status,
+        currentStep: activeCase.currentStep,
+        form: activeCase.form,
+        metrics: activeCase.metrics,
+        divergenceExplanation: activeCase.divergenceExplanation ?? null,
+        resubmissionRequests: activeCase.resubmissionRequests ?? [],
+      },
+      verificationSeparation: activeCase.verificationSeparation,
+      documents: activeCase.documents.map((doc) => ({
+        documentId: doc.documentId,
+        category: doc.category,
+        currentVersion: doc.currentVersion,
+        versions: doc.versions.map((v) => ({
+          versionId: v.versionId,
+          version: v.version,
+          fileName: v.fileName,
+          status: v.status,
+          qualityScore: v.qualityScore,
+          uploadedAt: v.uploadedAt,
+          expiresAt: v.expiresAt,
+          sha256: v.sha256,
+          extractedFields: v.extractedFields,
+        })),
+      })),
+      complianceOpinion: opinion,
+      auditChainVerification,
+      auditLog,
+    };
+
+    const blob = new Blob([JSON.stringify(dossier, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `veropass-dossier-${activeCase.code.toLowerCase()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function handlePrintDossier() {
+    if (typeof window !== "undefined") {
+      window.print();
+    }
+  }
+
   const riskTone =
     opinion.suggestedRisk === "high"
       ? { color: "var(--vp-danger)", bg: "var(--vp-danger-soft)" }
       : opinion.suggestedRisk === "medium"
         ? { color: "var(--vp-warn)", bg: "var(--vp-warn-soft)" }
-        : { color: "var(--vp-accent)", bg: "var(--vp-accent-soft)" };
+        : { color: "var(--vp-accent-text)", bg: "var(--vp-accent-soft)" };
 
   const engineLabel =
     opinion.engineMode === "llm_assisted"
@@ -264,23 +324,43 @@ export function AnalystConsole({
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void handleRefresh()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[rgba(var(--vp-ink-rgb),0.03)] px-3 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.06)] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              <span>
-                {refreshing
-                  ? isPt
-                    ? "Reexecutando…"
-                    : "Re-running…"
-                  : isPt
-                    ? "Reexecutar Agente"
-                    : "Re-run Agent"}
-              </span>
-            </button>
+            <div className="vp-no-print flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="export-dossier-json"
+                onClick={handleExportDossierJson}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface-raised)] px-3 text-xs font-medium text-[var(--vp-text)] transition hover:border-[var(--vp-accent)]"
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--vp-accent-text)]" />
+                <span>{isPt ? "Exportar Dossiê (JSON)" : "Export Dossier (JSON)"}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="print-dossier-btn"
+                onClick={handlePrintDossier}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-transparent px-3 text-xs font-medium text-[var(--vp-text-secondary)] transition hover:border-[var(--vp-accent)] hover:text-[var(--vp-text)]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>{isPt ? "Imprimir PDF" : "Print PDF"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void handleRefresh()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[rgba(var(--vp-ink-rgb),0.04)] px-3 text-[13px] font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.08)] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                <span>
+                  {refreshing
+                    ? isPt
+                      ? "Reexecutando…"
+                      : "Re-running…"
+                    : isPt
+                      ? "Reexecutar Agente"
+                      : "Re-run Agent"}
+                </span>
+              </button>
+            </div>
           </div>
 
           <p className="text-sm leading-relaxed text-[var(--vp-text-secondary)]">
@@ -333,6 +413,103 @@ export function AnalystConsole({
               {opinion.pauseDisclaimer[locale]}
             </p>
           </div>
+        </section>
+
+        {/* D-4 Rubric: Explicit Automated vs. Human Review Separation visible to the Analyst */}
+        <section
+          data-testid="analyst-verification-separation"
+          className="vp-card overflow-hidden"
+        >
+          <button
+            type="button"
+            aria-expanded={separationOpen}
+            onClick={() => setSeparationOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-[rgba(var(--vp-ink-rgb),0.025)]"
+          >
+            <span className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--vp-text)]">
+              <ChevronRight
+                className={`h-4 w-4 text-[var(--vp-text-faint)] transition-transform ${
+                  separationOpen ? "rotate-90" : ""
+                }`}
+              />
+              <span>{dict.autoVsHumanTitle}</span>
+            </span>
+            <span className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+              <span className="rounded bg-[var(--vp-accent-soft)] px-2 py-0.5 text-[var(--vp-accent-text)]">
+                {activeCase.verificationSeparation.automaticChecks.filter((c) => c.passed).length}/
+                {activeCase.verificationSeparation.automaticChecks.length}{" "}
+                {isPt ? "automáticas" : "automated"}
+              </span>
+              <span className="rounded bg-[var(--vp-info-soft)] px-2 py-0.5 text-[var(--vp-info)]">
+                {activeCase.verificationSeparation.humanReviewItems.filter((h) => h.required).length}{" "}
+                {isPt ? "revisão humana" : "human review"}
+              </span>
+            </span>
+          </button>
+
+          {separationOpen && (
+            <div className="grid gap-4 border-t border-[var(--vp-border)] p-5 md:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-[var(--vp-text-faint)]">
+                  {dict.autoChecks}
+                </span>
+                <div className="flex flex-col gap-2">
+                  {activeCase.verificationSeparation.automaticChecks.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className="flex items-start gap-2 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5 text-xs"
+                    >
+                      {chk.passed ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--vp-accent-text)]" />
+                      ) : (
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--vp-warn)]" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-[var(--vp-text)]">{chk.label[locale]}</p>
+                        <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--vp-text-muted)]">
+                          {chk.detail[locale]}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-[var(--vp-text-faint)]">
+                  {dict.humanReview}
+                </span>
+                <div className="flex flex-col gap-2">
+                  {activeCase.verificationSeparation.humanReviewItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-start gap-2 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5 text-xs"
+                    >
+                      <UserCheck
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        style={{
+                          color: item.required ? "var(--vp-info)" : "var(--vp-text-faint)",
+                        }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-medium text-[var(--vp-text)]">{item.label[locale]}</p>
+                          {item.required && (
+                            <span className="rounded bg-[var(--vp-info-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--vp-info)]">
+                              {isPt ? "obrigatória" : "required"}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--vp-text-muted)]">
+                          {item.reason[locale]}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Tabbed Inspection Card: Evidências | Execução do agente | Auditoria */}
@@ -394,9 +571,9 @@ export function AnalystConsole({
           </div>
 
           <div className="p-5">
-            {/* TAB 1: Evidences & Real Clickable /api/sources/[id] Dossiers */}
+            {/* TAB 1: Evidences & Real Clickable /api/sources/[id] Dossiers + Inline Vault Previews */}
             {activeTab === "evidences" && (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-4">
                 {opinion.evidences.map((ev) => {
                   const sevTone =
                     ev.severity === "high"
@@ -413,7 +590,7 @@ export function AnalystConsole({
                           }
                         : {
                             label: isPt ? "Sem alerta" : "Clear",
-                            color: "var(--vp-accent)",
+                            color: "var(--vp-accent-text)",
                             bg: "var(--vp-accent-soft)",
                           };
 
@@ -512,6 +689,55 @@ export function AnalystConsole({
                     </div>
                   );
                 })}
+
+                {/* Inline Key Document Previews for Fast Analyst Inspection */}
+                {activeCase.documents.some((d) => d.versions.length > 0) && (
+                  <div
+                    data-testid="analyst-inline-doc-previews"
+                    className="mt-1 flex flex-col gap-2.5 border-t border-[var(--vp-border)] pt-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--vp-text-faint)]">
+                        {isPt
+                          ? "Evidências documentais do Cofre (versão atual)"
+                          : "Vault document evidence (latest versions)"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab("vault")}
+                        className="text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
+                      >
+                        {isPt ? "Abrir Cofre completo →" : "Open full Vault →"}
+                      </button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {[...activeCase.documents]
+                        .filter((d) => d.versions.length > 0)
+                        .sort((a, b) => {
+                          const score = (doc: typeof a) => {
+                            const lv = doc.versions[doc.versions.length - 1];
+                            if (lv?.status === "rejected") return 0;
+                            if (lv?.extractedFields.some((f) => !f.matchesForm)) return 1;
+                            return 2;
+                          };
+                          return score(a) - score(b);
+                        })
+                        .map((doc) => {
+                          const latest = doc.versions[doc.versions.length - 1];
+                          return (
+                            <SyntheticDocPreview
+                              key={latest.versionId}
+                              kind={latest.syntheticPreviewKind}
+                              fileName={latest.fileName}
+                              fullName={activeCase.form.fullName}
+                              locale={locale}
+                              versionId={latest.versionId}
+                            />
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -523,7 +749,7 @@ export function AnalystConsole({
                     step.outcome === "clear"
                       ? {
                           label: isPt ? "ok" : "clear",
-                          color: "var(--vp-accent)",
+                          color: "var(--vp-accent-text)",
                           bg: "var(--vp-accent-soft)",
                         }
                       : step.outcome === "warning"
@@ -550,7 +776,7 @@ export function AnalystConsole({
                           <span className="font-mono text-[11px] text-[var(--vp-text-faint)]">
                             {step.agentName}
                           </span>
-                          <span className="font-mono text-[11px] text-[var(--vp-text-disabled)]">
+                          <span className="font-mono text-[11px] text-[var(--vp-text-faint)]">
                             · {step.tool}
                           </span>
                         </div>
@@ -653,7 +879,7 @@ export function AnalystConsole({
               type="text"
               value={analystName}
               onChange={(e) => setAnalystName(e.target.value)}
-              className="h-9 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 text-[13px] text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-3 text-[13px] text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
             />
           </div>
 
@@ -670,7 +896,7 @@ export function AnalystConsole({
                 setJustificationError(false);
                 setJustification(e.target.value);
               }}
-              className="w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-3 py-2 text-[13px] leading-relaxed text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-3 py-2 text-[13px] leading-relaxed text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
             />
             {justificationError && (
               <span role="alert" className="text-xs text-[var(--vp-danger)]">
@@ -746,7 +972,7 @@ export function AnalystConsole({
                   id="vp-req-doc"
                   value={reqCategory}
                   onChange={(e) => setReqCategory(e.target.value as DocumentCategory)}
-                  className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+                  className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
                 >
                   {(Object.keys(CATEGORY_LABELS) as DocumentCategory[]).map((cat) => (
                     <option key={cat} value={cat}>
@@ -767,7 +993,7 @@ export function AnalystConsole({
                     setReqReason(e.target.value as ResubmissionReasonCode);
                     setReqCustomMessage("");
                   }}
-                  className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+                  className="h-9 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
                 >
                   {(Object.keys(RESUBMISSION_REASON_LABELS) as ResubmissionReasonCode[]).map(
                     (code) => (
@@ -788,7 +1014,7 @@ export function AnalystConsole({
                   rows={2}
                   value={reqCustomMessage || RESUBMISSION_DEFAULT_MESSAGES[reqReason][locale]}
                   onChange={(e) => setReqCustomMessage(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-2.5 py-2 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+                  className="w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-2.5 py-2 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
                 />
                 <span className="text-[11px] text-[var(--vp-text-muted)]">
                   {isPt
@@ -802,7 +1028,7 @@ export function AnalystConsole({
                   type="button"
                   disabled={submitting}
                   onClick={() => void submitStructuredResubmission()}
-                  className="h-8 rounded-lg bg-[var(--vp-warn)] px-3 text-xs font-semibold text-[#1a1204] transition hover:brightness-110 disabled:opacity-50"
+                  className="h-8 rounded-lg bg-[var(--vp-warn)] px-3 text-xs font-semibold text-[var(--vp-warn-fg)] transition hover:brightness-110 disabled:opacity-50"
                 >
                   {isPt ? "Enviar solicitação" : "Send request"}
                 </button>
@@ -859,7 +1085,7 @@ export function AnalystConsole({
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitDecision("rejected")}
-                className="h-9 rounded-lg bg-[#dc4b4b] px-3.5 text-[13px] font-semibold text-white hover:bg-[#e35d5d]"
+                className="h-9 rounded-lg bg-[var(--vp-danger-solid)] px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110"
               >
                 {dict.rejectBtn}
               </button>

@@ -5,10 +5,12 @@ import { AlertCircle, Download, Smartphone, Upload, X } from "lucide-react";
 import type { DocumentCategory, Locale } from "@/domain/onboarding/types";
 import { CATEGORY_LABELS } from "@/domain/onboarding/labels";
 import { ModalPortal } from "../shell/ModalPortal";
+import { QrCodeSvg } from "../QrCodeSvg";
 
 interface DocumentCaptureModalProps {
   open: boolean;
   category: DocumentCategory | null;
+  profileCode?: string;
   locale: Locale;
   busy: boolean;
   ocrProgress: number | null;
@@ -21,6 +23,7 @@ interface DocumentCaptureModalProps {
 export function DocumentCaptureModal({
   open,
   category,
+  profileCode = "TESTE-001",
   locale,
   busy,
   ocrProgress,
@@ -246,18 +249,23 @@ export function DocumentCaptureModal({
         ) : (
           <div className="flex flex-wrap items-center gap-4 py-1">
             {!isMobileViewport && (
-              <div
-                className="flex h-[132px] w-[132px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-[var(--vp-border-strong)] px-2 text-center font-mono text-[11px] text-[var(--vp-text-muted)]"
-                style={{
-                  background:
-                    "repeating-linear-gradient(45deg, rgba(var(--vp-ink-rgb), 0.04) 0 6px, transparent 6px 12px)",
-                }}
-              >
-                <span>QR code</span>
-                <span aria-hidden="true" className="sr-only">
-                  {" "}
+              <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] p-2 text-center">
+                <QrCodeSvg
+                  value={
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/?profile=${encodeURIComponent(profileCode)}&step=3`
+                      : `https://veropass.vercel.app/?profile=${encodeURIComponent(profileCode)}&step=3`
+                  }
+                  size={112}
+                  label={
+                    isPt
+                      ? `QR Code para abrir etapa 3 de ${profileCode} no celular`
+                      : `QR code to open step 3 of ${profileCode} on your phone`
+                  }
+                />
+                <span className="font-mono text-[10px] text-[var(--vp-text-faint)]">
+                  {profileCode} · {isPt ? "etapa 3" : "step 3"}
                 </span>
-                <span>{isPt ? "link da sessão" : "session link"}</span>
               </div>
             )}
             <div className="flex min-w-[200px] flex-1 flex-col gap-2.5">

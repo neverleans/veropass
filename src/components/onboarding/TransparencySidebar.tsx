@@ -16,7 +16,7 @@ export function TransparencySidebar({ locale, dict, separation }: Props) {
   const isPt = locale === "pt";
 
   return (
-    <aside className="flex flex-col gap-5 lg:w-[300px] lg:shrink-0">
+    <aside className="vp-card flex flex-col gap-5 p-5 lg:w-[308px] lg:shrink-0">
       <div className="flex flex-col gap-0.5">
         <h3 className="text-sm font-semibold text-[var(--vp-text)]">
           {isPt ? "Verificações" : "Checks"}

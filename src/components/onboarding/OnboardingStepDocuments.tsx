@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Camera,
   Check,
   Download,
+  FileUp,
   Paperclip,
 } from "lucide-react";
 import type {
@@ -29,6 +30,7 @@ export interface PendingOcrDraft {
   legible: boolean;
   rawTextSnippet: string;
   fields: BrowserOcrDraftField[];
+  previewDataUrl?: string | null;
 }
 
 interface Props {
@@ -79,6 +81,13 @@ export function OnboardingStepDocuments({
     activeCase.divergenceExplanation?.attachmentName,
   );
   const [savingExplanation, setSavingExplanation] = useState(false);
+
+  // Bug #11: sync local divergence state whenever profile or saved explanation changes
+  useEffect(() => {
+    setDivChoice(activeCase.divergenceExplanation?.kind ?? "two_residences");
+    setDivNote(activeCase.divergenceExplanation?.note ?? "");
+    setDivAttachment(activeCase.divergenceExplanation?.attachmentName);
+  }, [activeCase.profileId, activeCase.divergenceExplanation]);
 
   const openRequests = (activeCase.resubmissionRequests ?? []).filter((r) => !r.resolved);
 
@@ -179,6 +188,28 @@ export function OnboardingStepDocuments({
             {pendingOcr.rawTextSnippet}
           </p>
 
+          {pendingOcr.previewDataUrl && (
+            <div className="mt-3 flex items-center gap-3 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pendingOcr.previewDataUrl}
+                alt={pendingOcr.fileName}
+                data-testid="pending-ocr-thumbnail"
+                className="h-16 w-24 shrink-0 rounded object-cover"
+              />
+              <div className="min-w-0 flex-1 text-xs text-[var(--vp-text-muted)]">
+                <p className="truncate font-mono font-medium text-[var(--vp-text)]">
+                  {pendingOcr.fileName}
+                </p>
+                <p className="mt-0.5 text-[11px]">
+                  {isPt
+                    ? "Miniatura real gerada apenas no navegador (nunca enviada no cabeçalho de sessão)."
+                    : "Real preview generated locally in browser only (never sent in session state headers)."}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
             {pendingOcr.fields.map((field, idx) => (
               <div key={field.key} className="flex flex-col gap-1">
@@ -204,7 +235,7 @@ export function OnboardingStepDocuments({
                   value={field.value}
                   placeholder={isPt ? "Não legível na imagem" : "Not readable in image"}
                   onChange={(e) => onUpdatePendingField(idx, e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-input-bg)] px-2.5 text-xs text-[var(--vp-text)] focus:border-[var(--vp-accent)] focus:outline-none"
                 />
               </div>
             ))}
@@ -242,24 +273,27 @@ export function OnboardingStepDocuments({
           const latest = doc.versions[doc.versions.length - 1];
           const req = documentMatrix.find((m) => m.category === doc.category);
           const analystReq = openRequests.find((r) => r.category === doc.category);
-          const isRejected = latest.status === "rejected";
+          const isMissing = !latest;
+          const isRejected = latest?.status === "rejected";
           const mismatchedField =
-            latest.status === "ocr_verified"
+            latest?.status === "ocr_verified"
               ? latest.extractedFields.find((f) => !f.matchesForm)
               : undefined;
           const isDivergentAddress = doc.category === "proof_of_address" && Boolean(mismatchedField);
 
           const statusDotColor = isRejected
             ? "var(--vp-danger)"
-            : isDivergentAddress || analystReq
+            : isMissing || isDivergentAddress || analystReq
               ? "var(--vp-warn)"
               : "var(--vp-accent)";
 
-          const statusText = isDivergentAddress
-            ? isPt
-              ? "Divergente"
-              : "Mismatch"
-            : DOC_STATUS_LABELS[latest.status][locale];
+          const statusText = isMissing
+            ? DOC_STATUS_LABELS.missing[locale]
+            : isDivergentAddress
+              ? isPt
+                ? "Divergente"
+                : "Mismatch"
+              : DOC_STATUS_LABELS[latest.status][locale];
 
           return (
             <div key={doc.documentId} className="flex flex-col gap-3 p-4">
@@ -271,7 +305,7 @@ export function OnboardingStepDocuments({
                       {req?.title[locale]}
                     </span>
                     <span className="font-mono text-xs text-[var(--vp-text-faint)]">
-                      v{latest.version}
+                      {latest ? `v${latest.version}` : "v0"}
                     </span>
                     <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2 text-[11px] font-medium text-[var(--vp-text-secondary)]">
                       <span
@@ -293,17 +327,25 @@ export function OnboardingStepDocuments({
                     data-testid={`open-capture-${doc.category}`}
                     disabled={busy}
                     onClick={() => onOpenCaptureModal(doc.category)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-3 text-xs font-medium text-[var(--vp-text)] transition hover:bg-[rgba(var(--vp-ink-rgb),0.05)] disabled:opacity-50"
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition disabled:opacity-50 ${
+                      isMissing
+                        ? "bg-[var(--vp-accent)] font-semibold text-[var(--vp-accent-fg)] hover:bg-[var(--vp-accent-hover)]"
+                        : "border border-[var(--vp-border-strong)] bg-[var(--vp-surface)] text-[var(--vp-text)] hover:bg-[rgba(var(--vp-ink-rgb),0.05)]"
+                    }`}
                   >
-                    <Camera className="h-3.5 w-3.5 text-[var(--vp-text-muted)]" />
+                    <Camera className={`h-3.5 w-3.5 ${isMissing ? "" : "text-[var(--vp-text-muted)]"}`} />
                     <span>
-                      {isRejected || analystReq
+                      {isMissing
                         ? isPt
-                          ? "Enviar novo arquivo"
-                          : "Upload new file"
-                        : isPt
-                          ? "Substituir"
-                          : "Replace"}
+                          ? "Enviar arquivo"
+                          : "Upload file"
+                        : isRejected || analystReq
+                          ? isPt
+                            ? "Enviar novo arquivo"
+                            : "Upload new file"
+                          : isPt
+                            ? "Substituir"
+                            : "Replace"}
                     </span>
                   </button>
 
@@ -336,33 +378,49 @@ export function OnboardingStepDocuments({
                 </div>
               )}
 
-              {/* Compact Synthetic Preview + Extracted OCR Fields */}
-              <div className="grid gap-3 md:grid-cols-2">
-                <SyntheticDocPreview
-                  kind={latest.syntheticPreviewKind}
-                  fileName={latest.fileName}
-                  fullName={fullName}
-                  locale={locale}
-                />
-                <div className="flex flex-col justify-center gap-1.5">
-                  {latest.extractedFields.map((f) => (
-                    <div
-                      key={f.key}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2.5 py-1.5 text-xs"
-                    >
-                      <span className="text-[var(--vp-text-faint)]">{f.label[locale]}</span>
-                      <span
-                        className="break-words text-right font-medium"
-                        style={{
-                          color: f.matchesForm ? "var(--vp-text-secondary)" : "var(--vp-warn)",
-                        }}
+              {/* Compact Synthetic/Local Preview + Extracted OCR Fields (or Missing Placeholder) */}
+              {latest ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <SyntheticDocPreview
+                    kind={latest.syntheticPreviewKind}
+                    fileName={latest.fileName}
+                    fullName={fullName}
+                    locale={locale}
+                    versionId={latest.versionId}
+                  />
+                  <div className="flex flex-col justify-center gap-1.5">
+                    {latest.extractedFields.map((f) => (
+                      <div
+                        key={f.key}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--vp-border)] bg-[var(--vp-surface)] px-2.5 py-1.5 text-xs"
                       >
-                        {f.valueLocalized?.[locale] ?? f.value}
-                      </span>
-                    </div>
-                  ))}
+                        <span className="text-[var(--vp-text-faint)]">{f.label[locale]}</span>
+                        <span
+                          className="break-words text-right font-medium"
+                          style={{
+                            color: f.matchesForm ? "var(--vp-text-secondary)" : "var(--vp-warn)",
+                          }}
+                        >
+                          {f.valueLocalized?.[locale] ?? f.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--vp-border-strong)] bg-[var(--vp-surface)] px-3.5 py-3 text-xs text-[var(--vp-text-muted)]">
+                  <FileUp className="h-4 w-4 shrink-0 text-[var(--vp-text-faint)]" />
+                  <span>
+                    {doc.category === "contract"
+                      ? isPt
+                        ? "Gerado automaticamente quando você confirmar os Termos & W-8BEN na Etapa 5 (ou envie um arquivo agora)."
+                        : "Automatically generated once you confirm Terms & W-8BEN on Step 5 (or upload a file now)."
+                      : isPt
+                        ? "Nenhum arquivo enviado ainda. Clique em \"Enviar arquivo\" para rodar o OCR local ou simular foto."
+                        : "No file uploaded yet. Click \"Upload file\" to run local OCR or simulate a phone capture."}
+                  </span>
+                </div>
+              )}
 
               {/* Structured Divergence Explanation Flow (TESTE-003 RJ x MG) */}
               {isDivergentAddress && !activeCase.divergenceExplanation && (

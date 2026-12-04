@@ -80,7 +80,7 @@ export function ConfirmResetDialog({
               type="button"
               disabled={busy}
               onClick={onConfirm}
-              className="h-9 rounded-lg bg-[#dc4b4b] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#e35d5d] disabled:opacity-60"
+              className="h-9 rounded-lg bg-[var(--vp-danger-solid)] px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
             >
               {dict.confirmReset.confirm}
             </button>

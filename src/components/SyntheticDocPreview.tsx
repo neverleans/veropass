@@ -1,31 +1,71 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { ShieldCheck, AlertTriangle, XCircle } from "lucide-react";
 import type { Locale, VaultDocumentVersion } from "@/domain/onboarding/types";
+import { getLocalDocThumbnail } from "@/infrastructure/local-doc-preview";
 
 interface Props {
   kind: VaultDocumentVersion["syntheticPreviewKind"];
   fileName: string;
   fullName: string;
   locale?: Locale;
+  versionId?: string;
+  imageUrl?: string | null;
 }
 
-export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }: Props) {
-  const isCropped = kind === "address_cropped";
+export function SyntheticDocPreview({
+  kind,
+  fileName,
+  fullName,
+  locale = "pt",
+  versionId,
+  imageUrl,
+}: Props) {
+  const [storedThumb, setStoredThumb] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (imageUrl) {
+      setStoredThumb(imageUrl);
+      return;
+    }
+    if (versionId) {
+      setStoredThumb(getLocalDocThumbnail(versionId));
+    } else {
+      setStoredThumb(null);
+    }
+  }, [versionId, imageUrl]);
+
+  const isRejected =
+    kind === "address_cropped" ||
+    kind === "id_rejected" ||
+    kind === "tax_rejected" ||
+    kind === "contract_rejected";
   const isDivergent = kind === "address_divergent";
   const isEn = locale === "en";
 
-  const accent = isCropped ? "#ef4444" : isDivergent ? "#f59e0b" : "#10b981";
+  const accentVar = isRejected
+    ? "var(--vp-danger)"
+    : isDivergent
+      ? "var(--vp-warn)"
+      : "var(--vp-accent)";
+
+  const headlineColorVar = isRejected
+    ? "var(--vp-danger)"
+    : isDivergent
+      ? "var(--vp-warn)"
+      : "var(--vp-accent-text)";
 
   const headline =
-    kind === "id_valid"
+    kind === "id_valid" || kind === "id_rejected"
       ? isEn
         ? "GOVERNMENT PHOTO ID"
         : "DOCUMENTO DE IDENTIDADE"
-      : kind === "tax_valid"
+      : kind === "tax_valid" || kind === "tax_rejected"
         ? isEn
           ? "SOURCE OF FUNDS PROOF"
           : "COMPROVANTE DE ORIGEM"
-        : kind === "contract_signed"
+        : kind === "contract_signed" || kind === "contract_rejected"
           ? isEn
             ? "FORM W-8BEN · AGREEMENT"
             : "FORM W-8BEN · TERMO"
@@ -34,133 +74,174 @@ export function SyntheticDocPreview({ kind, fileName, fullName, locale = "pt" }:
             : "CONTA DE CONSUMO · RESIDÊNCIA";
 
   const holderPrefix = isEn ? "HOLDER" : "TITULAR";
+  const safeName = (fullName || (isEn ? "INVESTOR" : "INVESTIDOR")).toUpperCase();
 
-  const bodyLines =
+  const bodyLines: [string, string, string] =
     kind === "id_valid"
       ? [
-          `${holderPrefix}: ${fullName.toUpperCase()}`,
+          `${holderPrefix}: ${safeName}`,
           isEn ? "DOC: SYNTHETIC · VALID" : "DOC: FICTÍCIO · VÁLIDO",
-          "OCR QUALITY: 97%",
+          isEn ? "OCR QUALITY: 97% · 4 CORNERS OK" : "QUALIDADE OCR: 97% · 4 CANTOS OK",
         ]
-      : kind === "address_cropped"
+      : kind === "id_rejected"
         ? [
-            `${holderPrefix}: ${fullName.toUpperCase()}`,
-            isEn
-              ? "ADDRESS: [CROPPED BOTTOM — UNREADABLE]"
-              : "ENDEREÇO: [CORTE INFERIOR — ILEGÍVEL]",
-            isEn ? "CROPPED EDGE DETECTED" : "BORDA CORTADA DETECTADA",
+            `${holderPrefix}: ${safeName}`,
+            isEn ? "ID: [GLARE OR CROPPED EDGES]" : "DOC: [REFLEXO OU BORDAS CORTADAS]",
+            isEn ? "RE-UPLOAD FRONT & BACK CLEARLY" : "REENVIAR FRENTE E VERSO NÍTIDOS",
           ]
-        : kind === "address_divergent"
+        : kind === "address_cropped"
           ? [
-              `${holderPrefix}: ${fullName.toUpperCase()}`,
-              "AV. AFONSO PENA, 1500 · BELO HORIZONTE - MG",
-              isEn ? "⚠ MISMATCH WITH FORM (RJ)" : "⚠ DIVERGE DA FICHA (RJ)",
+              `${holderPrefix}: ${safeName}`,
+              isEn
+                ? "ADDRESS: [CROPPED BOTTOM — UNREADABLE]"
+                : "ENDEREÇO: [CORTE INFERIOR — ILEGÍVEL]",
+              isEn ? "CROPPED EDGE DETECTED · ADDRESS MISSING" : "BORDA CORTADA · ENDEREÇO AUSENTE",
             ]
-          : kind === "tax_valid"
+          : kind === "address_divergent"
             ? [
-                `${holderPrefix}: ${fullName.toUpperCase()}`,
-                isEn
-                  ? "VERIFIED ORIGIN · SYNTHETIC DOC"
-                  : "ORIGEM COMPROVADA · DOC SINTÉTICO",
-                isEn ? "TAX COMPLIANCE OK" : "CONFORMIDADE FISCAL OK",
+                `${holderPrefix}: ${safeName}`,
+                "AV. AFONSO PENA, 1500 · BELO HORIZONTE - MG",
+                isEn ? "MISMATCH WITH FORM ADDRESS" : "DIVERGE DO ENDEREÇO DA FICHA",
               ]
-            : kind === "contract_signed"
+            : kind === "tax_valid"
               ? [
-                  `BENEFICIAL OWNER: ${fullName.toUpperCase()}`,
-                  "NON-U.S. PERSON · BRAZIL",
-                  isEn ? "ELECTRONIC ACCEPTANCE LOGGED" : "ASSINATURA ELETRÔNICA REGISTRADA",
+                  `${holderPrefix}: ${safeName}`,
+                  isEn
+                    ? "VERIFIED ORIGIN · SYNTHETIC DOC"
+                    : "ORIGEM COMPROVADA · DOC SINTÉTICO",
+                  isEn ? "TAX COMPLIANCE OK" : "CONFORMIDADE FISCAL OK",
                 ]
-              : [
-                  `${holderPrefix}: ${fullName.toUpperCase()}`,
-                  isEn ? "FULL LEGIBLE ADDRESS" : "ENDEREÇO COMPLETO LEGÍVEL",
-                  isEn ? "ISSUED: NOV/2026 · 4 CORNERS OK" : "EMISSÃO: NOV/2026 · 4 CANTOS OK",
-                ];
+              : kind === "tax_rejected"
+                ? [
+                    `${holderPrefix}: ${safeName}`,
+                    isEn
+                      ? "ORIGIN: [UNREADABLE OR INCOMPLETE]"
+                      : "ORIGEM: [ILEGÍVEL OU INCOMPLETO]",
+                    isEn ? "ATTACH READABLE INCOME PROOF" : "ANEXAR COMPROVANTE LEGÍVEL",
+                  ]
+                : kind === "contract_signed"
+                  ? [
+                      `BENEFICIAL OWNER: ${safeName}`,
+                      isEn ? "NON-U.S. PERSON · BRAZIL" : "NÃO RESIDENTE EUA · BRASIL",
+                      isEn ? "ELECTRONIC ACCEPTANCE LOGGED" : "ASSINATURA ELETRÔNICA REGISTRADA",
+                    ]
+                  : kind === "contract_rejected"
+                    ? [
+                        `BENEFICIAL OWNER: ${safeName}`,
+                        isEn ? "TERMS ACCEPTANCE PENDING" : "ACEITE DOS TERMOS PENDENTE",
+                        isEn ? "REVIEW STEP 5 GLOSSARY" : "REVISAR ETAPA 5 (TERMOS)",
+                      ]
+                    : [
+                        `${holderPrefix}: ${safeName}`,
+                        isEn ? "FULL LEGIBLE ADDRESS" : "ENDEREÇO COMPLETO LEGÍVEL",
+                        isEn ? "RECENT BILL · 4 CORNERS OK" : "EMISSÃO RECENTE · 4 CANTOS OK",
+                      ];
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-2.5">
-      <svg
-        viewBox="0 0 360 120"
-        className="h-24 w-full rounded-lg bg-[#09101f]"
+    <div className="relative overflow-hidden rounded-xl border border-[var(--vp-border)] bg-[var(--vp-surface)] p-2.5">
+      <div
         role="img"
         aria-label={
           isEn
             ? `Synthetic demo preview of ${fileName}`
             : `Preview sintético FICTÍCIO de ${fileName}`
         }
+        className="relative flex min-h-[104px] w-full items-stretch overflow-hidden rounded-lg border border-[var(--vp-border)] bg-[var(--vp-input-bg)]"
       >
-        <rect x="0" y="0" width="360" height="120" fill="#09101f" />
-        <rect x="0" y="0" width="6" height="120" fill={accent} />
+        {/* Full-height left status bar */}
+        <div
+          aria-hidden="true"
+          className="w-1.5 shrink-0"
+          style={{ backgroundColor: accentVar }}
+        />
 
-        {/* Subtle VeroPass authentic verification seal watermark */}
-        <g opacity="0.16" transform="translate(318, 12)">
-          <path
-            d="M15 2L26 6.8V14.4C26 21.4 21.3 27.6 15 29.8C8.7 27.6 4 21.4 4 14.4V6.8L15 2Z"
-            fill="none"
-            stroke={accent}
-            strokeWidth="1.5"
-          />
-          <path d="M9.5 11L15 22L20.5 11" fill="none" stroke={accent} strokeWidth="1.8" />
-        </g>
-
-        {/* Diagonal watermark */}
-        <text
-          x="180"
-          y="74"
-          textAnchor="middle"
-          fill="rgba(255,255,255,0.06)"
-          fontSize="28"
-          fontWeight="800"
-          transform="rotate(-14 180 65)"
-        >
-          {isEn ? "SYNTHETIC · DEMO" : "FICTÍCIO · DEMO"}
-        </text>
-
-        <text x="18" y="26" fill={accent} fontSize="10" fontWeight="700" letterSpacing="1.4">
-          {headline}
-        </text>
-        <text x="18" y="48" fill="#e2e8f0" fontSize="10" fontWeight="600">
-          {bodyLines[0]}
-        </text>
-        <text
-          x="18"
-          y="68"
-          fill={isCropped ? "#fca5a5" : isDivergent ? "#fcd34d" : "#94a3b8"}
-          fontSize="9.5"
-        >
-          {bodyLines[1]}
-        </text>
-        <text x="18" y="88" fill="#64748b" fontSize="9">
-          {bodyLines[2]}
-        </text>
-
-        {isCropped && (
-          <>
-            <path
-              d="M 6 95 L 40 101 L 85 92 L 130 103 L 185 94 L 245 104 L 300 93 L 360 100 L 360 120 L 6 120 Z"
-              fill="rgba(239,68,68,0.22)"
-              stroke="#ef4444"
-              strokeWidth="1.5"
-              strokeDasharray="4 3"
+        {/* Real uploaded client-side thumbnail when available (visible on mobile & desktop) */}
+        {storedThumb && (
+          <div className="relative w-20 shrink-0 border-r border-[var(--vp-border)] bg-black/20 sm:w-24">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={storedThumb}
+              alt={fileName}
+              data-testid="real-doc-thumbnail"
+              className="h-full w-full object-cover"
             />
-            <text
-              x="180"
-              y="113"
-              textAnchor="middle"
-              fill="#fecaca"
-              fontSize="8.5"
-              fontWeight="700"
-            >
-              {isEn ? "CROPPED AREA · ADDRESS MISSING" : "ÁREA CORTADA · ENDEREÇO AUSENTE"}
-            </text>
-          </>
+            <span className="absolute bottom-1 left-1 rounded bg-black/75 px-1 py-0.5 font-mono text-[9px] font-semibold uppercase text-white">
+              OCR
+            </span>
+          </div>
         )}
-      </svg>
+
+        {/* Main document preview content — full width, crisp contrast in Dark & Light */}
+        <div className="relative flex min-w-0 flex-1 flex-col justify-between gap-1 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="truncate font-mono text-[10.5px] font-bold tracking-[0.08em]"
+              style={{ color: headlineColorVar }}
+            >
+              {headline}
+            </span>
+            {isRejected ? (
+              <XCircle
+                className="h-4 w-4 shrink-0"
+                style={{ color: accentVar }}
+                aria-hidden="true"
+              />
+            ) : isDivergent ? (
+              <AlertTriangle
+                className="h-4 w-4 shrink-0"
+                style={{ color: accentVar }}
+                aria-hidden="true"
+              />
+            ) : (
+              <ShieldCheck
+                className="h-4 w-4 shrink-0"
+                style={{ color: accentVar }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
+
+          <p className="truncate font-mono text-[11px] font-semibold text-[var(--vp-text)]">
+            {bodyLines[0]}
+          </p>
+
+          <p
+            className="truncate font-mono text-[10.5px] font-medium"
+            style={{
+              color: isRejected
+                ? "var(--vp-danger)"
+                : isDivergent
+                  ? "var(--vp-warn)"
+                  : "var(--vp-text-secondary)",
+            }}
+          >
+            {bodyLines[1]}
+          </p>
+
+          <p className="truncate font-mono text-[10.5px] text-[var(--vp-text-muted)]">
+            {bodyLines[2]}
+          </p>
+
+          {isRejected && (
+            <div className="mt-1 rounded border border-dashed border-[var(--vp-danger)] bg-[var(--vp-danger-soft)] px-2 py-0.5 text-center font-mono text-[10px] font-semibold text-[var(--vp-danger-text)]">
+              {isEn ? "CROPPED / UNREADABLE AREA DETECTED" : "ÁREA CORTADA OU ILEGÍVEL DETECTADA"}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--vp-text-muted)]">
         <span title={fileName} className="truncate font-mono">
           {fileName}
         </span>
-        <span className="shrink-0 rounded bg-[rgba(var(--vp-ink-rgb),0.05)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--vp-text-faint)]">
-          {isEn ? "SYNTHETIC" : "FICTÍCIO"}
+        <span className="shrink-0 rounded border border-[var(--vp-border)] bg-[var(--vp-bg)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-[var(--vp-text-faint)]">
+          {storedThumb
+            ? isEn
+              ? "LOCAL PREVIEW"
+              : "MINIATURA LOCAL"
+            : isEn
+              ? "SYNTHETIC"
+              : "FICTÍCIO"}
         </span>
       </div>
     </div>
