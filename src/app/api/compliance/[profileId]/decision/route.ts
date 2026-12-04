@@ -149,8 +149,8 @@ export async function POST(
       actorName: parsed.data.analystName,
       action: "SD_JWT_CREDENTIAL_REVOKED",
       summary: {
-        pt: `Credencial SD-JWT (${revokedId}) revogada imediatamente após mudança de status para '${parsed.data.decision}'.`,
-        en: `SD-JWT credential (${revokedId}) immediately revoked after status changed to '${parsed.data.decision}'.`,
+        pt: `Credencial SD-JWT (${revokedId}) revogada imediatamente após mudança de status para '${decisionLabel[parsed.data.decision].pt}'.`,
+        en: `SD-JWT credential (${revokedId}) immediately revoked after status changed to '${decisionLabel[parsed.data.decision].en}'.`,
       },
     });
   }
@@ -163,7 +163,7 @@ export async function POST(
       opinion,
       credential: session.credentials[profileId] ?? null,
       auditLog: session.auditLog.filter((e) => e.profileId === profileId),
-      auditChainVerification: verifyAuditChain(session.auditLog),
+      auditChainVerification: verifyAuditChain(session.auditLog, session.auditChainAnchorHash),
     }),
     session,
   );

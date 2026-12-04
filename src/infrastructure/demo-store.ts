@@ -4,9 +4,10 @@ import path from "node:path";
 import type { NextResponse } from "next/server";
 import {
   computeVerificationSeparation,
+  createBlankInvestorCase,
   createSyntheticCases,
 } from "@/domain/onboarding/synthetic-profiles";
-import type { InvestorCase } from "@/domain/onboarding/types";
+import type { ActorRole, InvestorCase } from "@/domain/onboarding/types";
 import { runComplianceOpinionAgent, type ComplianceOpinion } from "@/domain/compliance-agent/agent";
 import { appendAuditEntry, type AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type { IssuedSdJwtCredential } from "@/domain/credentials/sd-jwt";
@@ -23,6 +24,8 @@ export interface DemoSessionState {
   opinions: Record<string, ComplianceOpinion>;
   credentials: Record<string, IssuedSdJwtCredential>;
   auditLog: AuditLogEntry[];
+  /** Preserved previousHash anchor when serverless state truncates > 40 audit entries. */
+  auditChainAnchorHash?: string;
 }
 
 const globalStore = globalThis as unknown as {
@@ -80,7 +83,9 @@ function isIncomingNewerOrEqual(
   const exTs = latestMutationTimestamp(existing);
   if (inTs !== exTs) return inTs > exTs;
 
-  return incoming.auditLog.length >= existing.auditLog.length;
+  const inLastIdx = incoming.auditLog[incoming.auditLog.length - 1]?.index ?? -1;
+  const exLastIdx = existing.auditLog[existing.auditLog.length - 1]?.index ?? -1;
+  return inLastIdx >= exLastIdx;
 }
 
 export function persistDemoSession(session: DemoSessionState): void {
@@ -212,4 +217,53 @@ export function refreshCaseDerivedState(session: DemoSessionState, profileId: st
   }
   session.opinions[profileId] = nextOpinion;
   persistDemoSession(session);
+}
+
+/**
+ * Automatically revokes an existing SD-JWT credential when a previously approved case
+ * re-opens compliance review (e.g., rejected upload or re-submitted onboarding).
+ */
+export function revokeCredentialIfPresent(
+  session: DemoSessionState,
+  profileId: string,
+  actorRole: ActorRole,
+  actorName: string,
+  reason: { pt: string; en: string },
+): boolean {
+  const existing = session.credentials[profileId];
+  if (!existing) return false;
+  const revokedId = existing.credentialId;
+  delete session.credentials[profileId];
+  session.auditLog = appendAuditEntry(session.auditLog, {
+    profileId,
+    actorRole,
+    actorName,
+    action: "SD_JWT_CREDENTIAL_REVOKED",
+    summary: {
+      pt: `Credencial SD-JWT (${revokedId}) revogada automaticamente: ${reason.pt}`,
+      en: `SD-JWT credential (${revokedId}) automatically revoked: ${reason.en}`,
+    },
+  });
+  return true;
+}
+
+/** Creates blank on-demand profile TESTE-004 without polluting the default 3-case queue. */
+export function ensureBlankInvestorCase(session: DemoSessionState): InvestorCase {
+  if (!session.cases["TESTE-004"]) {
+    const blank = createBlankInvestorCase();
+    session.cases["TESTE-004"] = blank;
+    session.opinions["TESTE-004"] = runComplianceOpinionAgent(blank);
+    session.auditLog = appendAuditEntry(session.auditLog, {
+      profileId: "TESTE-004",
+      actorRole: "investor",
+      actorName: "Novo Investidor (TESTE-004)",
+      action: "BLANK_CASE_CREATED",
+      summary: {
+        pt: "Novo cadastro em branco (TESTE-004) criado sob demanda para preenchimento real do zero.",
+        en: "New blank onboarding case (TESTE-004) created on demand for live end-to-end entry.",
+      },
+    });
+    persistDemoSession(session);
+  }
+  return session.cases["TESTE-004"];
 }

@@ -2,11 +2,12 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import {
   computeVerificationSeparation,
+  createBlankInvestorCase,
   createSyntheticCases,
 } from "@/domain/onboarding/synthetic-profiles";
 import type { InvestorCase } from "@/domain/onboarding/types";
 import { runComplianceOpinionAgent, type ComplianceOpinion } from "@/domain/compliance-agent/agent";
-import type { AuditLogEntry } from "@/domain/compliance-agent/audit-log";
+import { AUDIT_GENESIS_HASH, type AuditLogEntry } from "@/domain/compliance-agent/audit-log";
 import type { IssuedSdJwtCredential } from "@/domain/credentials/sd-jwt";
 import type { DemoSessionState } from "./demo-store";
 
@@ -43,6 +44,8 @@ interface CompactServerlessSnapshot {
   llmOpinions: Record<string, ComplianceOpinion>;
   credentials: Record<string, IssuedSdJwtCredential>;
   auditLog: AuditLogEntry[];
+  /** Preserves SHA-256 chain anchor when auditLog exceeds 40 entries. */
+  auditChainAnchorHash?: string;
 }
 
 function normalizeForDelta(c: InvestorCase): string {
@@ -109,6 +112,15 @@ export function serializeSignedSessionState(session: DemoSessionState): string |
       }
     }
 
+    const maxEntries = 40;
+    const truncated = session.auditLog.length > maxEntries;
+    const slicedAuditLog = truncated ? session.auditLog.slice(-maxEntries) : session.auditLog;
+    const auditChainAnchorHash = truncated
+      ? slicedAuditLog[0]?.previousHash
+      : session.auditChainAnchorHash && session.auditChainAnchorHash !== AUDIT_GENESIS_HASH
+        ? session.auditChainAnchorHash
+        : undefined;
+
     const compact: CompactServerlessSnapshot = {
       sessionId: session.sessionId,
       createdAt: session.createdAt,
@@ -116,7 +128,8 @@ export function serializeSignedSessionState(session: DemoSessionState): string |
       humanDecisions,
       llmOpinions,
       credentials: session.credentials,
-      auditLog: session.auditLog.slice(-40),
+      auditLog: slicedAuditLog,
+      ...(auditChainAnchorHash ? { auditChainAnchorHash } : {}),
     };
 
     const rawJson = JSON.stringify(compact);
@@ -179,7 +192,8 @@ export function deserializeSignedSessionState(
 
     const cases = createSyntheticCases();
     for (const [profileId, stripped] of Object.entries(parsed.modifiedCases)) {
-      const base = cases[profileId];
+      const base =
+        cases[profileId] ?? (profileId === "TESTE-004" ? createBlankInvestorCase() : undefined);
       cases[profileId] = {
         ...stripped,
         scenarioBadge: base?.scenarioBadge ?? { pt: profileId, en: profileId },
@@ -206,6 +220,9 @@ export function deserializeSignedSessionState(
       opinions,
       credentials: parsed.credentials,
       auditLog: parsed.auditLog,
+      ...(parsed.auditChainAnchorHash
+        ? { auditChainAnchorHash: parsed.auditChainAnchorHash }
+        : {}),
     };
   } catch {
     return null;

@@ -218,6 +218,34 @@ export const SYNTHETIC_PUBLIC_RECORDS: SyntheticPublicRecord[] = [
       en: "Received file does not equal verified identity; recoverable action without losing entered form data.",
     },
   },
+  {
+    id: "investor-divergence-explanation",
+    kind: "vault_check",
+    syntheticBadge: "FICTÍCIO",
+    sourceName: {
+      pt: "Cofre VeroPass · Justificativa de Divergência do Investidor [FICTÍCIO]",
+      en: "VeroPass Vault · Investor Address Mismatch Explanation [SYNTHETIC]",
+    },
+    publisher: {
+      pt: "Onboarding VeroPass · Declaração Auditada do Titular",
+      en: "VeroPass Onboarding · Audited Holder Statement",
+    },
+    publishedAt: "2026-12-04",
+    matchNameTokens: [],
+    severity: "info",
+    summary: {
+      pt: "Esclarecimento estruturado enviado pelo investidor sobre divergência de endereço entre a ficha cadastral e o comprovante enviado.",
+      en: "Structured explanation submitted by the investor clarifying an address difference between the onboarding form and the uploaded bill.",
+    },
+    rawExcerpt: {
+      pt: "DECLARAÇÃO DO INVESTIDOR (AUDITADA NO COFRE) | Tipo: Justificativa de divergência de residência | Origem: Etapa 3 (Documentos & OCR) | Status: Aguardando validação documental pelo analista humano.",
+      en: "INVESTOR STATEMENT (AUDITED IN VAULT) | Type: Residential address mismatch explanation | Source: Step 3 (Docs & OCR) | Status: Pending human analyst documentary validation.",
+    },
+    disambiguationNote: {
+      pt: "A autodeclaração do investidor registra contexto útil para a revisão, mas NÃO elimina automaticamente divergências cadastrais — decisão exclusiva do analista humano (PAUSE).",
+      en: "The investor's self-statement adds helpful context for review, but does NOT auto-clear address mismatches — final decision belongs solely to a human analyst (PAUSE).",
+    },
+  },
 ];
 
 function normalizeText(value: string): string {

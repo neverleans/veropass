@@ -54,7 +54,7 @@ export function isValidEmail(raw: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw.trim());
 }
 
-export function calculateAge(isoDate: string, referenceDate = new Date("2026-11-29T12:00:00Z")): number | null {
+export function calculateAge(isoDate: string, referenceDate = new Date()): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
   const [y, m, d] = isoDate.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));

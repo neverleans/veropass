@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { validateDocumentUpload } from "@/domain/onboarding/validators";
+import { CATEGORY_LABELS, DOC_STATUS_LABELS } from "@/domain/onboarding/labels";
 import {
   appendDocumentVersion,
   authorizeProfileAccess,
@@ -9,9 +10,11 @@ import {
 import { appendAuditEntry } from "@/domain/compliance-agent/audit-log";
 import {
   attachSessionStateHeader,
+  ensureBlankInvestorCase,
   getOrCreateDemoSession,
   persistDemoSession,
   refreshCaseDerivedState,
+  revokeCredentialIfPresent,
 } from "@/infrastructure/demo-store";
 import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
@@ -55,6 +58,9 @@ export async function POST(
   }
 
   const session = getOrCreateDemoSession(resolved.sessionId, request.headers);
+  if (profileId === "TESTE-004" && !session.cases["TESTE-004"]) {
+    ensureBlankInvestorCase(session);
+  }
   const investorCase = session.cases[profileId];
   if (!investorCase) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
@@ -107,9 +113,21 @@ export async function POST(
     (d) => d.versions[d.versions.length - 1]?.status === "rejected",
   );
   const stillHasOpenRequest = (investorCase.resubmissionRequests ?? []).some((req) => !req.resolved);
-  investorCase.status =
-    stillHasRejected || stillHasOpenRequest ? "action_required" : "under_review";
+  const prevStatus = investorCase.status;
+  const neverSubmittedBlankCase =
+    investorCase.code === "TESTE-004" &&
+    !investorCase.metrics.completedAt &&
+    (prevStatus === "draft" || prevStatus === "action_required");
+  if (neverSubmittedBlankCase) {
+    investorCase.status = stillHasRejected || stillHasOpenRequest ? "action_required" : "draft";
+  } else if (prevStatus !== "draft" || stillHasRejected) {
+    investorCase.status =
+      stillHasRejected || stillHasOpenRequest ? "action_required" : "under_review";
+  }
   investorCase.metrics.lastSavedAt = new Date().toISOString();
+
+  const catLabel = CATEGORY_LABELS[parsed.data.category];
+  const statusLabel = DOC_STATUS_LABELS[latest.status];
 
   session.auditLog = appendAuditEntry(session.auditLog, {
     profileId,
@@ -117,10 +135,30 @@ export async function POST(
     actorName: resolved.actor.displayName,
     action: "DOCUMENT_VERSION_UPLOADED",
     summary: {
-      pt: `Novo envio ${parsed.data.category} v${latest.version} (${latest.fileName}) — status: ${latest.status}. Versões anteriores preservadas no Cofre.`,
-      en: `Uploaded ${parsed.data.category} v${latest.version} (${latest.fileName}) — status: ${latest.status}. Previous versions preserved in Vault.`,
+      pt: `Novo envio de ${catLabel.pt} v${latest.version} (${latest.fileName}) — status: ${statusLabel.pt}. Versões anteriores preservadas no Cofre.`,
+      en: `Uploaded ${catLabel.en} v${latest.version} (${latest.fileName}) — status: ${statusLabel.en}. Previous versions preserved in Vault.`,
     },
   });
+
+  // Bug #10: automatically revoke active SD-JWT credential when a previously approved case uploads a rejected/new document
+  if (session.credentials[profileId] && (latest.status === "rejected" || prevStatus === "approved")) {
+    revokeCredentialIfPresent(
+      session,
+      profileId,
+      resolved.actor.role,
+      resolved.actor.displayName,
+      {
+        pt:
+          latest.status === "rejected"
+            ? `documento ${catLabel.pt} v${latest.version} foi rejeitado pelo OCR, reabrindo pendência de compliance.`
+            : `nova versão de ${catLabel.pt} v${latest.version} enviada após aprovação — requer nova revisão humana.`,
+        en:
+          latest.status === "rejected"
+            ? `${catLabel.en} v${latest.version} failed OCR quality check, reopening compliance action.`
+            : `new ${catLabel.en} v${latest.version} uploaded after approval — requires fresh human review.`,
+      },
+    );
+  }
 
   refreshCaseDerivedState(session, profileId);
   persistDemoSession(session);
@@ -128,8 +166,10 @@ export async function POST(
   return attachSessionStateHeader(
     NextResponse.json({
       activeCase: investorCase,
+      latestVersionId: latest.versionId,
       checklist: buildVaultChecklist(investorCase.documents),
       opinion: session.opinions[profileId],
+      credential: session.credentials[profileId] ?? null,
     }),
     session,
   );

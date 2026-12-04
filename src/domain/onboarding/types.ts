@@ -74,11 +74,14 @@ export interface VaultDocumentVersion {
   extractedFields: ExtractedField[];
   syntheticPreviewKind:
     | "id_valid"
+    | "id_rejected"
     | "address_valid"
     | "address_cropped"
     | "address_divergent"
     | "tax_valid"
-    | "contract_signed";
+    | "tax_rejected"
+    | "contract_signed"
+    | "contract_rejected";
   sha256: string;
 }
 
@@ -156,7 +159,7 @@ export interface AnalystResubmissionRequest {
 
 export interface InvestorCase {
   profileId: string;
-  code: "TESTE-001" | "TESTE-002" | "TESTE-003";
+  code: "TESTE-001" | "TESTE-002" | "TESTE-003" | "TESTE-004";
   syntheticTag: "FICTÍCIO";
   scenarioBadge: Record<Locale, string>;
   scenarioDescription: Record<Locale, string>;

@@ -5,7 +5,7 @@ import { issueSignedActorToken } from "@/infrastructure/session-token";
 
 const SessionRequestSchema = z.object({
   role: z.enum(["investor", "analyst", "verifier"]),
-  profileId: z.enum(["TESTE-001", "TESTE-002", "TESTE-003"]).optional(),
+  profileId: z.enum(["TESTE-001", "TESTE-002", "TESTE-003", "TESTE-004"]).optional(),
 });
 
 /**
