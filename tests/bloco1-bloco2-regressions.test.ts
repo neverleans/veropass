@@ -490,7 +490,8 @@ describe("Bloco 1 & Bloco 2 Regressions: Domain Fixes, Security, Tamper Proof & 
     const cases = createSyntheticCases();
     const t1 = cases["TESTE-001"];
     const baseOpinion = runComplianceOpinionAgent(t1);
-    const baseSearch = searchVaultNaturalLanguage(t1, "Resumo completo");
+    const baseSearchFastPath = searchVaultNaturalLanguage(t1, "Resumo completo");
+    const baseSearchOpenEnded = searchVaultNaturalLanguage(t1, "Onde ela mora atualmente?");
 
     const prevKey = process.env.GEMINI_API_KEY;
     const prevModel = process.env.GEMINI_MODEL;
@@ -531,7 +532,13 @@ describe("Bloco 1 & Bloco 2 Regressions: Domain Fixes, Security, Tamper Proof & 
       const sentBody = JSON.parse(String(calledInit?.body));
       expect(sentBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 
-      // 2. Vault search: deduplicate citedCategories & ignore unknown categories
+      // 2a. Fast path: grounded deterministic Vault answer returns immediately without blocking on LLM
+      const callsBeforeFastPath = fetchSpy.mock.calls.length;
+      const fastResult = await maybeEnrichVaultSearch(t1, "Resumo completo", baseSearchFastPath);
+      expect(fastResult).toEqual(baseSearchFastPath);
+      expect(fetchSpy.mock.calls.length).toBe(callsBeforeFastPath);
+
+      // 2b. Open-ended Vault search: calls LLM, deduplicates citedCategories & ignores unknown categories
       fetchSpy.mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -556,7 +563,11 @@ describe("Bloco 1 & Bloco 2 Regressions: Domain Fixes, Security, Tamper Proof & 
         ),
       );
 
-      const enrichedSearch = await maybeEnrichVaultSearch(t1, "Onde ela mora?", baseSearch);
+      const enrichedSearch = await maybeEnrichVaultSearch(
+        t1,
+        "Onde ela mora atualmente?",
+        baseSearchOpenEnded,
+      );
       expect(enrichedSearch.answered).toBe(true);
       expect(enrichedSearch.citations).toHaveLength(1);
       expect(enrichedSearch.citations[0].category).toBe("proof_of_address");

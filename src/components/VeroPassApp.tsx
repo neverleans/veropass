@@ -382,8 +382,10 @@ export function VeroPassApp() {
       attachmentName?: string;
     } | null;
   }) {
-    const token = await getSignedToken(sessionId, "investor", profileId);
-    await apiFetch(`/api/onboarding/${profileId}`, {
+    if (!state || state.activeCase.profileId !== profileId) return;
+    const targetProfileId = state.activeCase.profileId;
+    const token = await getSignedToken(sessionId, "investor", targetProfileId);
+    await apiFetch(`/api/onboarding/${targetProfileId}`, {
       method: "PATCH",
       headers: {
         "content-type": "application/json",
@@ -392,7 +394,7 @@ export function VeroPassApp() {
       },
       body: JSON.stringify(payload),
     });
-    await fetchState(profileId, sessionId);
+    await fetchState(targetProfileId, sessionId);
   }
 
   async function handleUploadDocument(input: {
@@ -405,8 +407,10 @@ export function VeroPassApp() {
     ocrConfidence?: number;
     ocrFields?: BrowserOcrDraftField[];
   }): Promise<string | null> {
-    const token = await getSignedToken(sessionId, "investor", profileId);
-    const res = await apiFetch(`/api/vault/${profileId}/upload`, {
+    if (!state || state.activeCase.profileId !== profileId) return null;
+    const targetProfileId = state.activeCase.profileId;
+    const token = await getSignedToken(sessionId, "investor", targetProfileId);
+    const res = await apiFetch(`/api/vault/${targetProfileId}/upload`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -420,7 +424,7 @@ export function VeroPassApp() {
       const data = (await res.json()) as { latestVersionId?: string };
       latestVersionId = data.latestVersionId ?? null;
     }
-    await fetchState(profileId, sessionId);
+    await fetchState(targetProfileId, sessionId);
     return latestVersionId;
   }
 
@@ -721,7 +725,7 @@ export function VeroPassApp() {
           </header>
 
           {/* Active Workspace / Loading Skeleton / Offline Retry */}
-          {!state ? (
+          {!state || (page !== "queue" && state.activeCase.profileId !== profileId) ? (
             loadError ? (
               <section
                 role="alert"
