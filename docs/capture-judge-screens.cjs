@@ -1,0 +1,24 @@
+﻿const { chromium } = require("@playwright/test");
+(async () => {
+  const b = await chromium.launch();
+  const c = await b.newContext({ locale: "en-US", viewport: { width: 1440, height: 900 } });
+  const p = await c.newPage();
+  const out = "docs/screens/";
+  await p.goto("https://veropass.vercel.app/?lang=en");
+  await p.waitForSelector("h1");
+  await p.getByTestId("quick-scenario-bar").waitFor();
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: out + "01-onboarding-progress-dark.png" });
+  await p.getByRole("button", { name: /Case review/i }).first().click();
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: out + "02-pause-analyst-dark.png" });
+  await p.getByRole("button", { name: /Approve/i }).first().click();
+  await p.waitForTimeout(1500);
+  await p.getByRole("button", { name: "Passport", exact: true }).click();
+  await p.waitForTimeout(1500);
+  await p.getByTestId("tamper-signature-btn").click();
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: out + "03-zero-pii-passport-tamper-dark.png" });
+  await b.close();
+  console.log("captured");
+})().catch((e) => { console.error(e.message); process.exit(1); });
