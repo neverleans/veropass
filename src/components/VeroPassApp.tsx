@@ -90,6 +90,8 @@ export function VeroPassApp() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fetchSeqRef = useRef<number>(0);
   const createBlankOnFetchRef = useRef<boolean>(false);
+  const activeProfileRef = useRef<ProfileCode>(profileId);
+  activeProfileRef.current = profileId;
 
   const readSignedState = useCallback((): string | null => {
     if (signedStateRef.current) return signedStateRef.current;
@@ -290,19 +292,20 @@ export function VeroPassApp() {
           });
         }
 
-        if (seq !== fetchSeqRef.current) return;
+        if (seq !== fetchSeqRef.current || targetProfile !== activeProfileRef.current) return;
 
         if (!res.ok) {
           if (res.status === 404 && targetProfile === "TESTE-004" && !options?.createBlank) {
-            void fetchState("TESTE-001", sid);
+            activeProfileRef.current = "TESTE-001";
             setProfileId("TESTE-001");
+            void fetchState("TESTE-001", sid);
             return;
           }
           setLoadError(true);
           return;
         }
         const data = (await res.json()) as DemoStatePayload;
-        if (seq !== fetchSeqRef.current) return;
+        if (seq !== fetchSeqRef.current || targetProfile !== activeProfileRef.current) return;
         setState(data);
       } catch {
         if (seq === fetchSeqRef.current) setLoadError(true);
@@ -381,11 +384,13 @@ export function VeroPassApp() {
     if (nextProfile === "TESTE-004") {
       createBlankOnFetchRef.current = true;
     }
+    activeProfileRef.current = nextProfile;
     setProfileId(nextProfile);
   }, []);
 
   const handleStartBlankOnboarding = useCallback(() => {
     createBlankOnFetchRef.current = true;
+    activeProfileRef.current = "TESTE-004";
     setProfileId("TESTE-004");
     setPage("onboarding");
     setExternalStepRequest({ step: 1, nonce: Date.now() });
@@ -438,6 +443,7 @@ export function VeroPassApp() {
         return;
       }
       setScannedVerifyHash(null);
+      activeProfileRef.current = "TESTE-001";
       setProfileId("TESTE-001");
       await fetchState("TESTE-001", sessionId);
       setResetDialogOpen(false);
@@ -472,7 +478,9 @@ export function VeroPassApp() {
       },
       body: JSON.stringify(payload),
     });
-    await fetchState(targetProfileId, sessionId);
+    if (activeProfileRef.current === targetProfileId) {
+      await fetchState(targetProfileId, sessionId);
+    }
   }
 
   async function handleUploadDocument(input: {
@@ -502,7 +510,9 @@ export function VeroPassApp() {
       const data = (await res.json()) as { latestVersionId?: string };
       latestVersionId = data.latestVersionId ?? null;
     }
-    await fetchState(targetProfileId, sessionId);
+    if (activeProfileRef.current === targetProfileId) {
+      await fetchState(targetProfileId, sessionId);
+    }
     return latestVersionId;
   }
 
