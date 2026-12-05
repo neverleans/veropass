@@ -446,8 +446,30 @@ export function searchVaultNaturalLanguage(
     return { doc, latest: doc.versions[doc.versions.length - 1] };
   };
 
-  // 1. Address query
-  if (/(endereco|address|\bcep\b|\bmora\b|residencia|\brua\b|cidade)/.test(q)) {
+  // 0. Guard explicit out-of-scope questions (weather, stock quotes, investment advice)
+  // even when they mention Brazilian cities/states like São Paulo or Rio de Janeiro.
+  if (
+    /(chover|chuva|previsao do tempo|weather|forecast|temperatura|\bclima\b|preco da acao|acoes da|stock price|bitcoin|cotacao|recomendacao de investimento|investment advice)/.test(
+      q,
+    )
+  ) {
+    return {
+      query: rawQuery,
+      answered: false,
+      answer: {
+        pt: "Não encontrei evidência direta nos documentos do cofre para responder a essa pergunta com segurança. Tente consultar endereço, CPF/identidade, e-mail, origem dos recursos/aporte, PEP/alertas, status do caso ou documentos pendentes.",
+        en: "No direct evidence in the document vault to answer this safely. Try asking about address, ID/CPF, email, source of funds/deposit, PEP/alerts, case status, or pending documents.",
+      },
+      citations: [],
+    };
+  }
+
+  // 1. Address / residency / Brazilian city-state query
+  if (
+    /(endereco|address|\bcep\b|\bmor(a|ar|adia|ando)\b|\blives?\b|\bliving\b|residencia|\brua\b|cidade|minas gerais|rio de janeiro|sao paulo|\b(mg|rj|sp)\b|belo horizonte)/.test(
+      q,
+    )
+  ) {
     const ref = latestOf("proof_of_address");
     if (!ref) {
       return {
@@ -462,6 +484,14 @@ export function searchVaultNaturalLanguage(
     }
     const street = ref.latest.extractedFields.find((f) => f.key === "street");
     const matches = street?.matchesForm ?? false;
+    const explanationSuffixPt =
+      !matches && investorCase.divergenceExplanation
+        ? ` Justificativa registrada: ${investorCase.divergenceExplanation.note}`
+        : "";
+    const explanationSuffixEn =
+      !matches && investorCase.divergenceExplanation
+        ? ` Investor note on file: ${investorCase.divergenceExplanation.note}`
+        : "";
     return {
       query: rawQuery,
       answered: true,
@@ -472,7 +502,7 @@ export function searchVaultNaturalLanguage(
             : `Endereço extraído do comprovante (v${ref.latest.version}): ${street?.value ?? "N/A"}. ${
                 matches
                   ? "Coincide com a ficha cadastral."
-                  : `ATENÇÃO: diverge do endereço declarado na ficha (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).`
+                  : `ATENÇÃO: diverge do endereço declarado na ficha (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).${explanationSuffixPt}`
               }`,
         en:
           ref.latest.status === "rejected"
@@ -480,7 +510,7 @@ export function searchVaultNaturalLanguage(
             : `Address extracted from proof of address (v${ref.latest.version}): ${street?.value ?? "N/A"}. ${
                 matches
                   ? "Matches the onboarding form."
-                  : `WARNING: diverges from form address (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).`
+                  : `WARNING: diverges from form address (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).${explanationSuffixEn}`
               }`,
       },
       citations: [
@@ -638,7 +668,11 @@ export function searchVaultNaturalLanguage(
   }
 
   // 6. PEP / Alerts / Risk / Divergence query
-  if (/(\bpep\b|politic|sanc|alerta|\brisco\b|\brisk\b|divergen|homonim|\bmedia\b|\bmidia\b)/.test(q)) {
+  if (
+    /(\bpep\b|politic|sanc|alerta|\briscos?\b|\brisks?\b|divergen|mismatch|inconsisten|conflit|homonim|\bmedia\b|\bmidia\b)/.test(
+      q,
+    )
+  ) {
     const addrRef = latestOf("proof_of_address");
     const taxRef = latestOf("tax_origin");
     const hasMismatch = addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false;
@@ -674,7 +708,11 @@ export function searchVaultNaturalLanguage(
   }
 
   // 7. Case status / Human decision / Overview & general documents summary
-  if (/(status|situacao|estado|etapa|andamento|aprovad|recusad|decisao|decision|stage|approved|resumo|geral|todos|documentos|overview|summary|checklist)/.test(q)) {
+  if (
+    /(status|situacao|estado|etapa|andamento|aprovad|recusad|decisao|decision|stage|approved|resum(o|ir|a|ido)|geral|todos|documentos|overview|summar(y|ize|ise)|checklist)/.test(
+      q,
+    )
+  ) {
     const statusMap: Record<InvestorCase["status"], Record<Locale, string>> = {
       draft: { pt: "Rascunho", en: "Draft" },
       submitted: { pt: "Enviado", en: "Submitted" },

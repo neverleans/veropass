@@ -139,7 +139,7 @@ export function VeroPassApp() {
     toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
-  // Hydrate persisted theme preference from localStorage
+  // Hydrate persisted theme & auto-detect initial locale (?lang=en|pt -> localStorage -> navigator.language)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -152,6 +152,47 @@ export function VeroPassApp() {
       }
     } catch {
       document.documentElement.dataset.theme = "dark";
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const langParam = params.get("lang")?.trim().toLowerCase();
+    if (langParam === "en" || langParam?.startsWith("en-")) {
+      setLocale("en");
+      return;
+    }
+    if (langParam === "pt" || langParam?.startsWith("pt-")) {
+      setLocale("pt");
+      return;
+    }
+
+    try {
+      const savedLocale = window.localStorage.getItem("vp-locale");
+      if (savedLocale === "pt" || savedLocale === "en") {
+        setLocale(savedLocale);
+        return;
+      }
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+
+    const browserLang = (
+      window.navigator.language ||
+      window.navigator.languages?.[0] ||
+      ""
+    ).toLowerCase();
+    if (browserLang.startsWith("pt")) {
+      setLocale("pt");
+    } else if (browserLang.startsWith("en")) {
+      setLocale("en");
+    }
+  }, []);
+
+  const handleChangeLocale = useCallback((next: Locale) => {
+    setLocale(next);
+    try {
+      window.localStorage.setItem("vp-locale", next);
+    } catch {
+      // Ignore storage errors in restricted environments
     }
   }, []);
 
@@ -273,6 +314,7 @@ export function VeroPassApp() {
       const params = new URLSearchParams(window.location.search);
       const urlProfile = params.get("profile")?.toUpperCase();
       const urlStepRaw = Number(params.get("step"));
+      const urlVerify = params.get("verify")?.trim();
       const validProfile =
         urlProfile === "TESTE-001" ||
         urlProfile === "TESTE-002" ||
@@ -286,9 +328,13 @@ export function VeroPassApp() {
           createBlankOnFetchRef.current = true;
         }
         setProfileId(validProfile);
-        setPage("onboarding");
-        if (Number.isInteger(urlStepRaw) && urlStepRaw >= 1 && urlStepRaw <= 6) {
-          setExternalStepRequest({ step: urlStepRaw, nonce: Date.now() });
+        if (urlVerify) {
+          setPage("passport");
+        } else {
+          setPage("onboarding");
+          if (Number.isInteger(urlStepRaw) && urlStepRaw >= 1 && urlStepRaw <= 6) {
+            setExternalStepRequest({ step: urlStepRaw, nonce: Date.now() });
+          }
         }
         setSessionId(sid);
         return;
@@ -356,10 +402,25 @@ export function VeroPassApp() {
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem("veropass_active_profile");
       }
-      await apiFetch("/api/demo/reset", {
+      let token = await getSignedToken(sessionId, "analyst");
+      let res = await apiFetch("/api/demo/reset", {
         method: "POST",
-        headers: { "x-veropass-session": sessionId },
+        headers: {
+          "x-veropass-session": sessionId,
+          "x-veropass-token": token,
+        },
       });
+      if (res.status === 401) {
+        tokenCacheRef.current = {};
+        token = await getSignedToken(sessionId, "analyst");
+        res = await apiFetch("/api/demo/reset", {
+          method: "POST",
+          headers: {
+            "x-veropass-session": sessionId,
+            "x-veropass-token": token,
+          },
+        });
+      }
       setProfileId("TESTE-001");
       await fetchState("TESTE-001", sessionId);
       setResetDialogOpen(false);
@@ -523,7 +584,6 @@ export function VeroPassApp() {
       headers: {
         "content-type": "application/json",
         "x-veropass-session": sessionId,
-        "x-actor-role": "verifier",
       },
       body: JSON.stringify({ profileId, selectedClaims, tamperMode }),
     });
@@ -608,7 +668,7 @@ export function VeroPassApp() {
         hasPendingInvestorAlert={hasPendingInvestorAlert}
         onSelectPage={handleNavigatePage}
         onSelectProfile={handleSelectProfile}
-        onChangeLocale={setLocale}
+        onChangeLocale={handleChangeLocale}
         onToggleTheme={handleToggleTheme}
         onRequestReset={() => setResetDialogOpen(true)}
       />
@@ -741,8 +801,8 @@ export function VeroPassApp() {
                 </h2>
                 <p className="max-w-md text-[13px] leading-relaxed text-[var(--vp-text-muted)]">
                   {locale === "pt"
-                    ? "Verifique sua conexão ou se o servidor local está rodando."
-                    : "Check your connection or verify the local server is running."}
+                    ? "Verifique sua conexão com a internet e tente novamente em alguns segundos."
+                    : "Check your internet connection and try again in a few seconds."}
                 </p>
                 <button
                   type="button"

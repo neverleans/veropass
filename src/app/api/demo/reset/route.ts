@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { attachSessionStateHeader, resetDemoSession } from "@/infrastructure/demo-store";
-import { extractSessionId } from "@/infrastructure/session-auth";
+import { resolveAuthenticatedActor } from "@/infrastructure/session-auth";
 
 export async function POST(request: Request) {
-  const sessionId = extractSessionId(request.headers);
-  const fresh = resetDemoSession(sessionId);
+  const resolved = resolveAuthenticatedActor(request.headers);
+  if (!resolved.authenticated || !resolved.actor) {
+    return NextResponse.json(
+      { code: resolved.authErrorCode, error: resolved.authErrorReason },
+      { status: 401 },
+    );
+  }
+
+  const fresh = resetDemoSession(resolved.sessionId);
   return attachSessionStateHeader(
     NextResponse.json({
       wiped: true,

@@ -10,10 +10,18 @@ describe("API Integration & Server-Side Security (HMAC Signed Tokens + Anti-IDOR
   const sessionId = "vitest-api-security-session";
 
   it("rejects unsigned/forged tokens with HTTP 401 and cross-profile IDOR with HTTP 403", async () => {
+    const setupAnalystToken = issueSignedActorToken({
+      role: "analyst",
+      displayName: "Test Setup Analyst",
+      sessionId,
+    });
     await resetDemo(
       new Request("http://localhost/api/demo/reset", {
         method: "POST",
-        headers: { "x-veropass-session": sessionId },
+        headers: {
+          "x-veropass-session": sessionId,
+          "x-veropass-token": setupAnalystToken,
+        },
       }),
     );
 
@@ -81,10 +89,18 @@ describe("API Integration & Server-Side Security (HMAC Signed Tokens + Anti-IDOR
 
   it("completes full E2E flow including SD-JWT issuance AND immediate revocation on status reversal", async () => {
     const e2eSession = "vitest-e2e-lifecycle";
+    const analystToken = issueSignedActorToken({
+      role: "analyst",
+      displayName: "Ana Paula (Compliance)",
+      sessionId: e2eSession,
+    });
     await resetDemo(
       new Request("http://localhost/api/demo/reset", {
         method: "POST",
-        headers: { "x-veropass-session": e2eSession },
+        headers: {
+          "x-veropass-session": e2eSession,
+          "x-veropass-token": analystToken,
+        },
       }),
     );
 
@@ -92,11 +108,6 @@ describe("API Integration & Server-Side Security (HMAC Signed Tokens + Anti-IDOR
       role: "investor",
       profileId: "TESTE-002",
       displayName: "Carlos Eduardo Mendes",
-      sessionId: e2eSession,
-    });
-    const analystToken = issueSignedActorToken({
-      role: "analyst",
-      displayName: "Ana Paula (Compliance)",
       sessionId: e2eSession,
     });
 

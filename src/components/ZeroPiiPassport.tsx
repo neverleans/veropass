@@ -209,6 +209,8 @@ export function ZeroPiiPassport({
     );
   }
 
+  const qrVerifyUrl = `https://veropass.vercel.app/?profile=${activeCase.code}&verify=${credential.onChainCommitmentHash.slice(0, 14)}`;
+
   return (
     <div className="flex flex-col gap-6">
       {/* Official Signature VeroPass Zero-PII Digital Passport Card */}
@@ -304,10 +306,11 @@ export function ZeroPiiPassport({
 
           <div
             data-testid="passport-qr-block"
+            data-qr-value={qrVerifyUrl}
             className="flex shrink-0 items-center gap-2.5 self-start rounded-xl border border-white/15 bg-white/5 p-2 sm:self-center"
           >
             <QrCodeSvg
-              value={`veropass://verify/${credential.credentialId}?c=${credential.onChainCommitmentHash.slice(0, 18)}`}
+              value={qrVerifyUrl}
               size={88}
               label={
                 isPt
@@ -317,11 +320,59 @@ export function ZeroPiiPassport({
             />
             <div className="flex flex-col gap-0.5 pr-1 font-mono text-[10px] text-slate-300">
               <span className="font-semibold text-white">QR · Zero-PII</span>
-              <span>ISO 18004</span>
+              <span>ISO 18004 · HTTPS</span>
               <span className="text-emerald-300">{credential.credentialId.slice(-8)}</span>
             </div>
           </div>
         </div>
+
+        {/* Direct Verified Base Sepolia Contract Strip (visible without clicking Verify first) */}
+        {onChainStatus?.explorerUrl && (
+          <div
+            data-testid="passport-onchain-bar"
+            className="relative z-10 mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 font-mono text-[11px]"
+          >
+            <span className="inline-flex items-center gap-2 text-slate-300">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  onChainStatus.contractDeployedOnRpc ? "bg-emerald-400" : "bg-cyan-400"
+                }`}
+              />
+              <span>
+                Base Sepolia · EligibilityRegistry.sol (MIT)
+                {onChainStatus.contractAddress
+                  ? ` · ${onChainStatus.contractAddress.slice(0, 10)}…${onChainStatus.contractAddress.slice(-6)}`
+                  : ""}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                data-testid="passport-blockscout-link"
+                href={onChainStatus.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-300 transition hover:text-emerald-200 hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>
+                  {isPt ? "Contrato verificado (Blockscout)" : "Verified contract (Blockscout)"}
+                </span>
+              </a>
+              {onChainStatus.basescanUrl && (
+                <a
+                  data-testid="passport-basescan-link"
+                  href={onChainStatus.basescanUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-slate-300 transition hover:text-white hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>Basescan</span>
+                </a>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Clean 2-Column Selective Disclosure & Independent Verifier */}
@@ -528,6 +579,18 @@ export function ZeroPiiPassport({
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Blockscout</span>
+                  </a>
+                )}
+
+                {onChainStatus?.basescanUrl && (
+                  <a
+                    href={onChainStatus.basescanUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[var(--vp-text-muted)] hover:text-[var(--vp-text)] hover:underline"
                   >
                     <ExternalLink className="h-3 w-3" />
                     <span>Basescan</span>

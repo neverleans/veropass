@@ -191,6 +191,12 @@ export function deserializeSignedSessionState(
     }
 
     const cases = createSyntheticCases();
+    // Anchor unmodified baseline cases to parsed.createdAt so startedAt/lastSavedAt stay stable
+    // across serverless requests and never falsely trigger step-resets or stale-snapshot overrides.
+    for (const c of Object.values(cases)) {
+      c.metrics.startedAt = parsed.createdAt;
+      c.metrics.lastSavedAt = parsed.createdAt;
+    }
     for (const [profileId, stripped] of Object.entries(parsed.modifiedCases)) {
       const base =
         cases[profileId] ?? (profileId === "TESTE-004" ? createBlankInvestorCase() : undefined);

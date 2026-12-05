@@ -31,14 +31,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   }
 
-  if (resolved.actor.role === "investor") {
+  if (resolved.actor.role === "investor" || resolved.actor.role === "verifier") {
     const auth = authorizeProfileAccess(resolved.actor, profileId, "vault_read");
     if (!auth.allowed) {
       return NextResponse.json({ error: auth.reason, code: auth.code }, { status: auth.status });
     }
   }
 
-  const allProfilesSummary = Object.values(session.cases).map((c) => {
+  // Strictly scope profile list for investors so other investors' PII/risk/PEP/deposit never leaks.
+  const visibleCases =
+    resolved.actor.role === "investor" ? [investorCase] : Object.values(session.cases);
+
+  const allProfilesSummary = visibleCases.map((c) => {
     const opinion = session.opinions[c.profileId];
     const latestDocs = c.documents.map((doc) => doc.versions[doc.versions.length - 1]).filter(Boolean);
     const openRequestsCount = (c.resubmissionRequests ?? []).filter((r) => !r.resolved).length;

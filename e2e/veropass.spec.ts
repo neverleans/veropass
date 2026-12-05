@@ -718,4 +718,101 @@ test.describe("VeroPass E2E — HackLab Glina 2026 (Desafio 04)", () => {
       "ASSINATURA ED25519 INVÁLIDA",
     );
   });
+
+  test("12. Judge Audit P0: OWASP headers, reset 401 guard, ?lang=en & en-US auto-English, Blockscout direct link + HTTPS QR, Step-2 hints & W-8BEN check", async ({
+    page,
+    browser,
+    request,
+  }) => {
+    // 1. Live OWASP security headers on GET /
+    const homeRes = await request.get("/");
+    expect(homeRes.status()).toBe(200);
+    expect(homeRes.headers()["x-frame-options"]).toBe("DENY");
+    expect(homeRes.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(homeRes.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(homeRes.headers()["permissions-policy"]).toBe(
+      "camera=(self), microphone=(), geolocation=()",
+    );
+
+    // 2. Unauthenticated POST /api/demo/reset MUST be rejected with HTTP 401
+    const unauthReset = await request.post("/api/demo/reset", {
+      headers: { "x-veropass-session": "e2e-unauth-reset-test" },
+    });
+    expect(unauthReset.status()).toBe(401);
+
+    // 3. ?lang=en query param lands directly in English regardless of pt-BR Playwright default
+    await page.goto("/?lang=en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { name: "Investor onboarding" })).toBeVisible();
+    // Step 1 clean CPF label (no Mod-11 jargon)
+    await page.getByRole("button", { name: /1.*Identity/ }).click();
+    await expect(page.locator('label[for="vp-cpf"]')).toHaveText("Tax ID (CPF)");
+    await expect(page.locator("main")).not.toContainText("Mod-11");
+
+    // Step 2: 1-sentence "Why do we ask for this?" guidance on address fields (street, city, state)
+    await page.getByRole("button", { name: /2.*Address/ }).click();
+    await expect(page.locator("main")).toContainText(
+      "Cross-checked against your utility bill to confirm where you live.",
+    );
+    await expect(page.locator("main")).toContainText(
+      "Matches the city on your utility bill to prevent review holds.",
+    );
+    await expect(page.locator("main")).toContainText(
+      "Completes postal-code and jurisdiction checks.",
+    );
+
+    // Step 4: plain-language income guidance (no suitability jargon)
+    await page.getByRole("button", { name: /4.*Source of Funds/ }).click();
+    await expect(page.locator("main")).toContainText("Confirms your planned deposit matches your income");
+    await expect(page.locator("main")).not.toContainText("suitability");
+
+    // Step 5: W-8BEN micro-comprehension check (pre-confirmed on TESTE-001)
+    await page.getByRole("button", { name: /5.*Terms & W-8BEN/ }).click();
+    await expect(page.getByTestId("w8ben-comprehension-check")).toBeVisible();
+    await expect(page.getByTestId("w8ben-option-tax_non_us")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByTestId("w8ben-quiz-feedback")).toContainText("Correct!");
+
+    // Interactive on blank TESTE-004: starts unanswered, gives gentle correction on wrong choice, confirms right choice
+    await page.getByTestId("start-blank-onboarding").click();
+    await page.getByRole("button", { name: /5.*Terms & W-8BEN/ }).click();
+    await expect(page.getByTestId("w8ben-option-tax_non_us")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await page.getByTestId("w8ben-option-bank_loan").click();
+    await expect(page.getByTestId("w8ben-quiz-feedback")).toContainText("Not quite");
+    await page.getByTestId("w8ben-option-tax_non_us").click();
+    await expect(page.getByTestId("w8ben-quiz-feedback")).toContainText("Correct!");
+
+    // 4. Approve TESTE-001 -> Passport shows verified Blockscout link IMMEDIATELY (without clicking Verify) + HTTPS QR payload
+    await selectDemoProfile(page, "TESTE-001");
+    await page.getByRole("button", { name: "Case review", exact: true }).click();
+    await page.getByRole("button", { name: /Approve & Issue SD-JWT Passport/ }).click();
+    await page.getByRole("button", { name: "Passport", exact: true }).click();
+
+    const blockscoutLink = page.getByTestId("passport-blockscout-link");
+    await expect(blockscoutLink).toBeVisible();
+    await expect(blockscoutLink).toHaveAttribute(
+      "href",
+      "https://base-sepolia.blockscout.com/address/0x64b808959264a75F88742847598f2F134935057a?tab=contract",
+    );
+    await expect(page.getByTestId("passport-qr-block")).toHaveAttribute(
+      "data-qr-value",
+      /^https:\/\/veropass\.vercel\.app\/\?profile=TESTE-001&verify=0x[a-f0-9]+$/i,
+    );
+
+    // 5. Fresh English-locale browser (en-US, no ?lang= query param) auto-lands in English
+    const enContext = await browser.newContext({ locale: "en-US" });
+    try {
+      const enPage = await enContext.newPage();
+      await enPage.goto("http://127.0.0.1:3100/");
+      await expect(enPage.locator("html")).toHaveAttribute("lang", "en");
+      await expect(enPage.getByRole("heading", { name: "Investor onboarding" })).toBeVisible();
+    } finally {
+      await enContext.close();
+    }
+  });
 });

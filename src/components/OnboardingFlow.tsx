@@ -628,6 +628,7 @@ export function OnboardingFlow({
 
             {(step === 4 || step === 5) && (
               <OnboardingStepProfileTerms
+                key={activeCase.profileId}
                 step={step}
                 locale={locale}
                 whyNeededLabel={dict.whyNeeded}
