@@ -38,6 +38,7 @@ interface Props {
   activeCase: InvestorCase;
   credential: IssuedSdJwtCredential | null;
   auditLog?: AuditLogEntry[];
+  scannedVerifyHash?: string | null;
   onVerifySelective: (
     selectedClaims: SelectableClaimKey[],
     tamperMode?: TamperMode,
@@ -75,6 +76,7 @@ export function ZeroPiiPassport({
   activeCase,
   credential,
   auditLog = [],
+  scannedVerifyHash = null,
   onVerifySelective,
   onShareMultiCounterparty,
   onNavigateTab,
@@ -197,6 +199,41 @@ export function ZeroPiiPassport({
                 ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida depois da aprovação de um analista humano (princípio PAUSE).`
                 : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued only after approval by a human analyst (PAUSE principle).`}
         </p>
+
+        {scannedVerifyHash && !isRevokedOrRejected && (
+          <div
+            data-testid="passport-scanned-verify-notice"
+            className="mt-1 flex w-full max-w-lg flex-col gap-2 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-4 py-3 text-left text-xs"
+          >
+            <span className="font-mono text-[11px] font-semibold text-[var(--vp-accent-text)]">
+              {isPt
+                ? `QR Code Zero-PII detectado · compromisso ${scannedVerifyHash}…`
+                : `Zero-PII QR link detected · commitment ${scannedVerifyHash}…`}
+            </span>
+            <p className="leading-relaxed text-[var(--vp-text-secondary)]">
+              {isPt
+                ? "Esta demo pública não armazena PII em banco central — cada navegador mantém uma sessão isolada e volátil. Aprove o perfil abaixo para emitir e verificar o SD-JWT neste dispositivo, ou inspecione o contrato público na Base Sepolia."
+                : "This public demo stores zero PII in a central database — each browser runs an isolated volatile session. Approve the profile below to issue and verify the SD-JWT on this device, or inspect the public Base Sepolia contract directly."}
+            </p>
+            {onChainStatus?.explorerUrl && (
+              <a
+                data-testid="passport-pending-blockscout-link"
+                href={onChainStatus.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex w-fit items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--vp-accent-text)] hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>
+                  {isPt
+                    ? "Ver contrato verificado na Base Sepolia (Blockscout)"
+                    : "Inspect verified Base Sepolia contract (Blockscout)"}
+                </span>
+              </a>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => onNavigateTab("analyst")}
@@ -208,6 +245,8 @@ export function ZeroPiiPassport({
       </section>
     );
   }
+
+  const qrVerifyUrl = `https://veropass.vercel.app/?profile=${activeCase.code}&verify=${credential.onChainCommitmentHash.slice(0, 14)}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -304,11 +343,12 @@ export function ZeroPiiPassport({
 
           <div
             data-testid="passport-qr-block"
+            data-qr-value={qrVerifyUrl}
             className="flex shrink-0 items-center gap-2.5 self-start rounded-xl border border-white/15 bg-white/5 p-2 sm:self-center"
           >
             <QrCodeSvg
-              value={`veropass://verify/${credential.credentialId}?c=${credential.onChainCommitmentHash.slice(0, 18)}`}
-              size={88}
+              value={qrVerifyUrl}
+              size={104}
               label={
                 isPt
                   ? `QR Code de verificação Zero-PII de ${activeCase.code}`
@@ -317,11 +357,59 @@ export function ZeroPiiPassport({
             />
             <div className="flex flex-col gap-0.5 pr-1 font-mono text-[10px] text-slate-300">
               <span className="font-semibold text-white">QR · Zero-PII</span>
-              <span>ISO 18004</span>
+              <span>ISO 18004 · HTTPS</span>
               <span className="text-emerald-300">{credential.credentialId.slice(-8)}</span>
             </div>
           </div>
         </div>
+
+        {/* Direct Verified Base Sepolia Contract Strip (visible without clicking Verify first) */}
+        {onChainStatus?.explorerUrl && (
+          <div
+            data-testid="passport-onchain-bar"
+            className="relative z-10 mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 font-mono text-[11px]"
+          >
+            <span className="inline-flex items-center gap-2 text-slate-300">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  onChainStatus.contractDeployedOnRpc ? "bg-emerald-400" : "bg-cyan-400"
+                }`}
+              />
+              <span>
+                Base Sepolia · EligibilityRegistry.sol (MIT)
+                {onChainStatus.contractAddress
+                  ? ` · ${onChainStatus.contractAddress.slice(0, 10)}…${onChainStatus.contractAddress.slice(-6)}`
+                  : ""}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                data-testid="passport-blockscout-link"
+                href={onChainStatus.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-300 transition hover:text-emerald-200 hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>
+                  {isPt ? "Contrato verificado (Blockscout)" : "Verified contract (Blockscout)"}
+                </span>
+              </a>
+              {onChainStatus.basescanUrl && (
+                <a
+                  data-testid="passport-basescan-link"
+                  href={onChainStatus.basescanUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-slate-300 transition hover:text-white hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>Basescan</span>
+                </a>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Clean 2-Column Selective Disclosure & Independent Verifier */}
@@ -528,6 +616,18 @@ export function ZeroPiiPassport({
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[var(--vp-accent-text)] hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    <span>Blockscout</span>
+                  </a>
+                )}
+
+                {onChainStatus?.basescanUrl && (
+                  <a
+                    href={onChainStatus.basescanUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs font-medium text-[var(--vp-text-muted)] hover:text-[var(--vp-text)] hover:underline"
                   >
                     <ExternalLink className="h-3 w-3" />
                     <span>Basescan</span>

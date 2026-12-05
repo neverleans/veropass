@@ -23,7 +23,10 @@ import type { AppPageKey } from "./shell/types";
 import { OnboardingStepperHeader } from "./onboarding/OnboardingStepperHeader";
 import { OnboardingStepIdentity } from "./onboarding/OnboardingStepIdentity";
 import { OnboardingStepDocuments, type PendingOcrDraft } from "./onboarding/OnboardingStepDocuments";
-import { OnboardingStepProfileTerms } from "./onboarding/OnboardingStepProfileTerms";
+import {
+  OnboardingStepProfileTerms,
+  type W8QuizOptionId,
+} from "./onboarding/OnboardingStepProfileTerms";
 import { OnboardingStepReview } from "./onboarding/OnboardingStepReview";
 import { TransparencySidebar } from "./onboarding/TransparencySidebar";
 import { DocumentCaptureModal } from "./onboarding/DocumentCaptureModal";
@@ -113,6 +116,9 @@ export function OnboardingFlow({
   const [isNarrow, setIsNarrow] = useState(false);
   const [mobileSub, setMobileSub] = useState(0);
   const [liveTimedRun, setLiveTimedRun] = useState(false);
+  const [w8QuizChoice, setW8QuizChoice] = useState<W8QuizOptionId | null>(() =>
+    activeCase.form.understoodEnglishTerms ? "tax_non_us" : null,
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -127,7 +133,8 @@ export function OnboardingFlow({
     setForm(activeCase.form);
     setStep(activeCase.currentStep || 1);
     setActiveSeconds(activeCase.metrics.activeUserSeconds);
-    // Only reset local step/form when switching profile or after a full session reset (startedAt changes),
+    setW8QuizChoice(activeCase.form.understoodEnglishTerms ? "tax_non_us" : null);
+    // Only reset local step/form/quiz when switching profile or after a full session reset (startedAt changes),
     // never on intermediate uploads/explanations so users stay put on Step 3 after uploading a document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCase.profileId, activeCase.metrics.startedAt]);
@@ -628,12 +635,15 @@ export function OnboardingFlow({
 
             {(step === 4 || step === 5) && (
               <OnboardingStepProfileTerms
+                key={`${activeCase.profileId}:${activeCase.metrics.startedAt}`}
                 step={step}
                 locale={locale}
                 whyNeededLabel={dict.whyNeeded}
                 form={form}
                 issues={issues}
                 legalGlossary={legalGlossary}
+                quizChoice={w8QuizChoice}
+                onChangeQuizChoice={setW8QuizChoice}
                 onChangeForm={setForm}
               />
             )}

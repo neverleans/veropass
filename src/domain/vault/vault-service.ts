@@ -446,8 +446,30 @@ export function searchVaultNaturalLanguage(
     return { doc, latest: doc.versions[doc.versions.length - 1] };
   };
 
-  // 1. Address query
-  if (/(endereco|address|\bcep\b|\bmora\b|residencia|\brua\b|cidade)/.test(q)) {
+  // 0. Guard explicit out-of-scope questions (weather, stock quotes, FX rates, investment advice, tourism)
+  // even when they mention Brazilian cities/states like São Paulo or Rio de Janeiro.
+  if (
+    /(chover|chuva|previsao do tempo|weather|forecast|temperatur[ae]|\brain(ing|y)?\b|\bsunny\b|humidity|\bclima\b|preco da acao|acoes da|stock price|buy stocks?|should i (buy|invest)|qual acao|vale a pena investir|bitcoin|cotacao|exchange rate|dollar rate|dolar hoje|recomendacao de investimento|investment advice|best (restaurants?|hotels?|stocks?|etfs?)|melhores (restaurantes|hoteis|acoes)|populac[aã]o|population|\bfutebol\b|\bsoccer\b)/.test(
+      q,
+    )
+  ) {
+    return {
+      query: rawQuery,
+      answered: false,
+      answer: {
+        pt: "Não encontrei evidência direta nos documentos do cofre para responder a essa pergunta com segurança. Tente consultar endereço, CPF/identidade, e-mail, origem dos recursos/aporte, PEP/alertas, status do caso ou documentos pendentes.",
+        en: "No direct evidence in the document vault to answer this safely. Try asking about address, ID/CPF, email, source of funds/deposit, PEP/alerts, case status, or pending documents.",
+      },
+      citations: [],
+    };
+  }
+
+  // 1. Address / residency / Brazilian city-state query
+  if (
+    /(endereco|address|\bcep\b|\bmor(a|ar|adia|ando)\b|\blives?\b|\bliving\b|residencia|\brua\b|cidade|minas gerais|rio de janeiro|sao paulo|\b(mg|rj|sp)\b|belo horizonte)/.test(
+      q,
+    )
+  ) {
     const ref = latestOf("proof_of_address");
     if (!ref) {
       return {
@@ -462,6 +484,14 @@ export function searchVaultNaturalLanguage(
     }
     const street = ref.latest.extractedFields.find((f) => f.key === "street");
     const matches = street?.matchesForm ?? false;
+    const explanationSuffixPt =
+      !matches && investorCase.divergenceExplanation
+        ? ` Justificativa registrada: ${investorCase.divergenceExplanation.note}`
+        : "";
+    const explanationSuffixEn =
+      !matches && investorCase.divergenceExplanation
+        ? ` Investor note on file: ${investorCase.divergenceExplanation.note}`
+        : "";
     return {
       query: rawQuery,
       answered: true,
@@ -472,7 +502,7 @@ export function searchVaultNaturalLanguage(
             : `Endereço extraído do comprovante (v${ref.latest.version}): ${street?.value ?? "N/A"}. ${
                 matches
                   ? "Coincide com a ficha cadastral."
-                  : `ATENÇÃO: diverge do endereço declarado na ficha (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).`
+                  : `ATENÇÃO: diverge do endereço declarado na ficha (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).${explanationSuffixPt}`
               }`,
         en:
           ref.latest.status === "rejected"
@@ -480,7 +510,7 @@ export function searchVaultNaturalLanguage(
             : `Address extracted from proof of address (v${ref.latest.version}): ${street?.value ?? "N/A"}. ${
                 matches
                   ? "Matches the onboarding form."
-                  : `WARNING: diverges from form address (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).`
+                  : `WARNING: diverges from form address (${investorCase.form.street}, ${investorCase.form.city} - ${investorCase.form.state}).${explanationSuffixEn}`
               }`,
       },
       citations: [
@@ -638,11 +668,19 @@ export function searchVaultNaturalLanguage(
   }
 
   // 6. PEP / Alerts / Risk / Divergence query
-  if (/(\bpep\b|politic|sanc|alerta|\brisco\b|\brisk\b|divergen|homonim|\bmedia\b|\bmidia\b)/.test(q)) {
+  if (
+    /(\bpep\b|politic|sanc|alerta|\briscos?\b|\brisks?\b|divergen|mismatch|inconsisten|conflit|homonim|\bmedia\b|\bmidia\b)/.test(
+      q,
+    )
+  ) {
     const addrRef = latestOf("proof_of_address");
     const taxRef = latestOf("tax_origin");
-    const hasMismatch = addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false;
+    const isAddrRejected = addrRef?.latest.status === "rejected";
+    const hasMismatch =
+      !isAddrRejected &&
+      (addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false);
     const highDeposit = investorCase.form.estimatedInitialDepositUsd >= 50000;
+    const openReqs = (investorCase.resubmissionRequests ?? []).filter((r) => !r.resolved).length;
     const citations: VaultSearchCitation[] = [];
     if (addrRef) {
       citations.push({
@@ -650,7 +688,11 @@ export function searchVaultNaturalLanguage(
         fileName: addrRef.latest.fileName,
         category: "proof_of_address",
         version: addrRef.latest.version,
-        excerpt: hasMismatch ? "divergência de endereço detectada" : `status=${addrRef.latest.status}`,
+        excerpt: isAddrRejected
+          ? "comprovante rejeitado/ilegível (reenvio necessário)"
+          : hasMismatch
+            ? "divergência de endereço detectada"
+            : `status=${addrRef.latest.status}`,
       });
     }
     if (taxRef) {
@@ -662,19 +704,29 @@ export function searchVaultNaturalLanguage(
         excerpt: `deposit=US$${investorCase.form.estimatedInitialDepositUsd} · pepSelfDeclared=${investorCase.form.pepSelfDeclared}`,
       });
     }
+    const docStatusPt = isAddrRejected
+      ? "Comprovante de residência: rejeitado/ilegível (reenvio obrigatório)"
+      : `Divergência de endereço no cofre: ${hasMismatch ? "Sim (exige revisão humana)" : "Não"}`;
+    const docStatusEn = isAddrRejected
+      ? "Proof of address: rejected/unreadable (re-upload required)"
+      : `Vault address mismatch: ${hasMismatch ? "Yes (requires human review)" : "No"}`;
     return {
       query: rawQuery,
       answered: true,
       answer: {
-        pt: `PEP autodeclarado: ${investorCase.form.pepSelfDeclared ? "Sim" : "Não"} · Divergência de endereço no cofre: ${hasMismatch ? "Sim (exige revisão humana)" : "Não"} · Aporte elevado (>= US$ 50 mil): ${highDeposit ? "Sim" : "Não"}.${investorCase.divergenceExplanation ? ` Justificativa do investidor registrada (${investorCase.divergenceExplanation.kind === "two_residences" ? "duas residências" : "mudança recente"}).` : ""}`,
-        en: `Self-declared PEP: ${investorCase.form.pepSelfDeclared ? "Yes" : "No"} · Vault address mismatch: ${hasMismatch ? "Yes (requires human review)" : "No"} · High deposit (>= US$ 50k): ${highDeposit ? "Yes" : "No"}.${investorCase.divergenceExplanation ? ` Investor explanation on file (${investorCase.divergenceExplanation.kind === "two_residences" ? "two residences" : "moved recently"}).` : ""}`,
+        pt: `PEP autodeclarado: ${investorCase.form.pepSelfDeclared ? "Sim" : "Não"} · ${docStatusPt} · Aporte elevado (>= US$ 50 mil): ${highDeposit ? "Sim" : "Não"}${openReqs > 0 ? ` · Pedidos de reenvio abertos: ${openReqs}` : ""}.${investorCase.divergenceExplanation ? ` Justificativa do investidor registrada (${investorCase.divergenceExplanation.kind === "two_residences" ? "duas residências" : "mudança recente"}).` : ""}`,
+        en: `Self-declared PEP: ${investorCase.form.pepSelfDeclared ? "Yes" : "No"} · ${docStatusEn} · High deposit (>= US$ 50k): ${highDeposit ? "Yes" : "No"}${openReqs > 0 ? ` · Open resubmission requests: ${openReqs}` : ""}.${investorCase.divergenceExplanation ? ` Investor explanation on file (${investorCase.divergenceExplanation.kind === "two_residences" ? "two residences" : "moved recently"}).` : ""}`,
       },
       citations,
     };
   }
 
   // 7. Case status / Human decision / Overview & general documents summary
-  if (/(status|situacao|estado|etapa|andamento|aprovad|recusad|decisao|decision|stage|approved|resumo|geral|todos|documentos|overview|summary|checklist)/.test(q)) {
+  if (
+    /(status|situacao|estado|etapa|andamento|aprovad|recusad|decisao|decision|stage|approved|resum(o|ir|a|ido)|geral|todos|documentos|overview|summar(y|ize|ise)|checklist)/.test(
+      q,
+    )
+  ) {
     const statusMap: Record<InvestorCase["status"], Record<Locale, string>> = {
       draft: { pt: "Rascunho", en: "Draft" },
       submitted: { pt: "Enviado", en: "Submitted" },

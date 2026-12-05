@@ -7,6 +7,7 @@ export interface OnChainRegistryStatus {
   rpcUrl: string;
   contractAddress: string | null;
   explorerUrl: string | null;
+  basescanUrl: string | null;
   mode: "live_testnet" | "ready_to_deploy";
   contractDeployedOnRpc: boolean;
   zeroPiiGuarantee: string;
@@ -14,6 +15,7 @@ export interface OnChainRegistryStatus {
 }
 
 const DEFAULT_BASE_SEPOLIA_RPC = "https://sepolia.base.org";
+const DEFAULT_ELIGIBILITY_REGISTRY_ADDRESS = "0x64b808959264a75F88742847598f2F134935057a";
 
 function readContractSource(): string {
   try {
@@ -32,7 +34,9 @@ function readContractSource(): string {
  */
 export async function inspectOnChainRegistry(): Promise<OnChainRegistryStatus> {
   const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL?.trim() || DEFAULT_BASE_SEPOLIA_RPC;
-  const rawAddress = process.env.NEXT_PUBLIC_ELIGIBILITY_REGISTRY_ADDRESS?.trim() || "";
+  const envAddress = process.env.NEXT_PUBLIC_ELIGIBILITY_REGISTRY_ADDRESS;
+  const rawAddress =
+    envAddress !== undefined ? envAddress.trim() : DEFAULT_ELIGIBILITY_REGISTRY_ADDRESS;
   const validAddress = /^0x[a-fA-F0-9]{40}$/.test(rawAddress) ? rawAddress : null;
 
   let contractDeployedOnRpc = false;
@@ -64,6 +68,9 @@ export async function inspectOnChainRegistry(): Promise<OnChainRegistryStatus> {
     rpcUrl,
     contractAddress: validAddress,
     explorerUrl: validAddress
+      ? `https://base-sepolia.blockscout.com/address/${validAddress}?tab=contract`
+      : null,
+    basescanUrl: validAddress
       ? `https://sepolia.basescan.org/address/${validAddress}`
       : null,
     mode: validAddress && contractDeployedOnRpc ? "live_testnet" : "ready_to_deploy",

@@ -76,6 +76,36 @@ export function getConfiguredLlmProvider(): "gemini" | "openai" | "none" {
   return "none";
 }
 
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-2.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-flash-latest",
+  "gemini-2.5-flash",
+] as const;
+
+interface GeminiAttemptResult {
+  status: number;
+  data: unknown | null;
+  errorKind?: "timeout" | "network_error";
+}
+
+function shouldFailoverGemini(attempt: GeminiAttemptResult): boolean {
+  return (
+    attempt.status === 404 ||
+    attempt.status === 429 ||
+    attempt.status === 503 ||
+    attempt.errorKind === "timeout"
+  );
+}
+
+function extractErrorName(err: unknown): string {
+  if (err instanceof Error) return err.name;
+  if (typeof err === "object" && err !== null && "name" in err) {
+    return String((err as { name?: unknown }).name ?? "");
+  }
+  return "";
+}
+
 async function callGeminiOnce(
   apiKey: string,
   model: string,
@@ -83,7 +113,7 @@ async function callGeminiOnce(
   responseSchema: Record<string, unknown> | undefined,
   includeThinkingConfig: boolean,
   timeoutMs: number,
-): Promise<{ status: number; data: unknown | null }> {
+): Promise<GeminiAttemptResult> {
   const generationConfig: Record<string, unknown> = {
     temperature: 0.2,
     maxOutputTokens: 700,
@@ -92,37 +122,49 @@ async function callGeminiOnce(
   if (responseSchema) {
     generationConfig.responseSchema = responseSchema;
   }
-  // Gemini 2.5 models enable thinking tokens by default, which can add 3–8s latency
-  // and prepend { thought: true } parts ahead of the JSON output.
-  if (includeThinkingConfig && /^gemini-2\.5/i.test(model)) {
+  // Gemini 2.5 models and latest Flash aliases enable thinking tokens by default, which can add 3–8s
+  // latency and prepend { thought: true } parts ahead of the JSON output (HTTP 400 retries cleanly without it).
+  if (
+    includeThinkingConfig &&
+    (/^gemini-2\.5/i.test(model) || /^gemini-flash(?:-lite)?-latest$/i.test(model))
+  ) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig,
-      }),
-    },
-  );
-  if (!res.ok) return { status: res.status, data: null };
-  const payload = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
-    }>;
-  };
-  const parts = payload.candidates?.[0]?.content?.parts ?? [];
-  const raw =
-    parts.find((p) => !p.thought && typeof p.text === "string" && p.text.trim().length > 0)?.text ??
-    parts[parts.length - 1]?.text;
   try {
-    return { status: 200, data: parseJsonResponseText(raw) };
-  } catch {
-    return { status: 200, data: null };
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig,
+        }),
+      },
+    );
+    if (!res.ok) return { status: res.status, data: null };
+    const payload = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+    const parts = payload.candidates?.[0]?.content?.parts ?? [];
+    const raw =
+      parts.find((p) => !p.thought && typeof p.text === "string" && p.text.trim().length > 0)?.text ??
+      parts[parts.length - 1]?.text;
+    try {
+      return { status: 200, data: parseJsonResponseText(raw) };
+    } catch {
+      return { status: 200, data: null };
+    }
+  } catch (err) {
+    const name = extractErrorName(err);
+    return {
+      status: 0,
+      data: null,
+      errorKind: name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error",
+    };
   }
 }
 
@@ -141,30 +183,66 @@ async function callJsonLlm(
     if (provider === "gemini") {
       const apiKey = process.env.GEMINI_API_KEY!.trim();
       const primaryModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      const startedAt = Date.now();
+      const maxBudgetMs = Math.min(timeoutMs * 2, 8500);
 
       let attempt = await callGeminiOnce(apiKey, primaryModel, prompt, geminiSchema, true, timeoutMs);
       // If a Gemini endpoint rejects thinkingConfig/responseSchema with 400, retry cleanly without them.
       if (attempt.status === 400) {
-        attempt = await callGeminiOnce(apiKey, primaryModel, prompt, undefined, false, timeoutMs);
+        const remaining = maxBudgetMs - (Date.now() - startedAt);
+        if (remaining >= 800) {
+          attempt = await callGeminiOnce(
+            apiKey,
+            primaryModel,
+            prompt,
+            undefined,
+            false,
+            Math.min(timeoutMs, remaining),
+          );
+        }
       }
-      // If primary model is unavailable/rate-limited (404/429), fall back to lighter Gemini Flash variants.
-      if (attempt.status === 404 || attempt.status === 429) {
-        const fallbacks = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
+      // If primary model is unavailable/overloaded/rate-limited/timed out (404/429/503/timeout),
+      // fail over cleanly across active fast Gemini Flash-Lite / Flash aliases within our wall-clock budget.
+      if (shouldFailoverGemini(attempt)) {
+        const fallbacks = GEMINI_FALLBACK_MODELS.filter(
           (m) => m.toLowerCase() !== primaryModel.toLowerCase(),
         );
+        const fallbackBaseTimeout =
+          attempt.errorKind === "timeout" ? Math.min(timeoutMs, 3000) : timeoutMs;
         for (const fallbackModel of fallbacks) {
+          const remaining = maxBudgetMs - (Date.now() - startedAt);
+          if (remaining < 800) break;
+          const perAttemptTimeout = Math.min(fallbackBaseTimeout, remaining);
           attempt = await callGeminiOnce(
             apiKey,
             fallbackModel,
             prompt,
             geminiSchema,
             true,
-            timeoutMs,
+            perAttemptTimeout,
           );
+          if (attempt.status === 400) {
+            const retryRemaining = maxBudgetMs - (Date.now() - startedAt);
+            if (retryRemaining >= 800) {
+              attempt = await callGeminiOnce(
+                apiKey,
+                fallbackModel,
+                prompt,
+                undefined,
+                false,
+                Math.min(fallbackBaseTimeout, retryRemaining),
+              );
+            }
+          }
           if (attempt.status === 200 && attempt.data) break;
+          if (!shouldFailoverGemini(attempt)) break;
         }
       }
 
+      if (attempt.errorKind) {
+        lastLlmDiagnostic = attempt.errorKind;
+        return null;
+      }
       if (attempt.status !== 200) {
         lastLlmDiagnostic = `http_${attempt.status}`;
         return null;
@@ -213,7 +291,7 @@ async function callJsonLlm(
     return data;
   } catch (err) {
     // Guaranteed silent fallback so judging demo NEVER fails on API errors/timeouts
-    const name = err instanceof Error ? err.name : "";
+    const name = extractErrorName(err);
     lastLlmDiagnostic = name === "TimeoutError" || name === "AbortError" ? "timeout" : "network_error";
     return null;
   }

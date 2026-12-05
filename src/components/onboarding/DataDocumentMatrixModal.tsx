@@ -21,7 +21,7 @@ const STEP_DATA_MATRIX: Record<
       step: "1. Identidade",
       fields: "Nome completo, CPF, Data de nascimento, E-mail",
       purpose: "Identificação legal (KYC), maioridade (18+) e prevenção à fraude.",
-      verification: "Automática (Mod-11/formato) + OCR da CNH/RG",
+      verification: "Automática (dígitos verificadores/formato) + OCR da CNH/RG",
     },
     {
       step: "2. Endereço",
@@ -38,7 +38,7 @@ const STEP_DATA_MATRIX: Record<
     {
       step: "4. Origem & Perfil",
       fields: "Origem dos recursos, Faixa de renda, Aporte estimado, PEP",
-      purpose: "Prevenção à lavagem de dinheiro (PLD/AML) e suitability.",
+      purpose: "Prevenção à lavagem de dinheiro e compatibilidade com seu perfil financeiro.",
       verification: "Gatilho automático (>= US$ 50k / PEP) → Analista humano",
     },
     {
@@ -53,7 +53,7 @@ const STEP_DATA_MATRIX: Record<
       step: "1. Identity",
       fields: "Full legal name, Tax ID (CPF), Date of birth, Email",
       purpose: "Legal KYC identification, legal age (18+), and anti-impersonation.",
-      verification: "Automated (Mod-11/format) + Photo ID OCR",
+      verification: "Automated (check-digits/format) + Photo ID OCR",
     },
     {
       step: "2. Address",
@@ -70,7 +70,7 @@ const STEP_DATA_MATRIX: Record<
     {
       step: "4. Source of Funds",
       fields: "Source of funds, Monthly income band, Est. deposit, PEP flag",
-      purpose: "Global AML compliance and cross-border suitability.",
+      purpose: "Anti-money-laundering checks and matching your financial profile.",
       verification: "Automated triggers (>= US$ 50k / PEP) → Human analyst",
     },
     {

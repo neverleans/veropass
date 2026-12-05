@@ -144,7 +144,7 @@ export function OnboardingStepIdentity({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="vp-cpf" className="text-[13px] font-medium text-[var(--vp-text)]">
-                {isPt ? "CPF (Mod-11)" : "Tax ID / CPF (Mod-11)"}
+                {isPt ? "CPF" : "Tax ID (CPF)"}
               </label>
               <input
                 id="vp-cpf"
@@ -307,6 +307,12 @@ export function OnboardingStepIdentity({
             onChange={(e) => onChangeForm({ ...form, street: e.target.value })}
             className={INPUT_CLASS}
           />
+          <span className="text-xs text-[var(--vp-text-faint)]">
+            {whyNeededLabel}{" "}
+            {isPt
+              ? "É cruzado com seu comprovante de residência para confirmar onde você mora."
+              : "Cross-checked against your utility bill to confirm where you live."}
+          </span>
           {issueFor("street") && (
             <span role="alert" className="text-xs text-[var(--vp-danger)]">
               {issueFor("street")?.message[locale]} — {issueFor("street")?.fixAction[locale]}
@@ -328,6 +334,12 @@ export function OnboardingStepIdentity({
               onChange={(e) => onChangeForm({ ...form, city: e.target.value })}
               className={INPUT_CLASS}
             />
+            <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
+              {isPt
+                ? "Confirma a cidade do comprovante e evita divergências na análise."
+                : "Matches the city on your utility bill to prevent review holds."}
+            </span>
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="vp-state" className="text-[13px] font-medium text-[var(--vp-text)]">
@@ -342,6 +354,12 @@ export function OnboardingStepIdentity({
               }
               className={`${INPUT_CLASS} font-mono`}
             />
+            <span className="text-xs text-[var(--vp-text-faint)]">
+              {whyNeededLabel}{" "}
+              {isPt
+                ? "Completa a validação do CEP e da jurisdição."
+                : "Completes postal-code and jurisdiction checks."}
+            </span>
           </div>
         </div>
       )}

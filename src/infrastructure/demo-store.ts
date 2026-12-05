@@ -110,7 +110,12 @@ export function attachSessionStateHeader<T extends NextResponse>(
 }
 
 function createFreshSession(sessionId: string): DemoSessionState {
+  const createdAt = new Date().toISOString();
   const cases = createSyntheticCases();
+  for (const c of Object.values(cases)) {
+    c.metrics.startedAt = createdAt;
+    c.metrics.lastSavedAt = createdAt;
+  }
   const opinions: Record<string, ComplianceOpinion> = {
     "TESTE-001": runComplianceOpinionAgent(cases["TESTE-001"]),
     "TESTE-002": runComplianceOpinionAgent(cases["TESTE-002"]),
@@ -151,7 +156,7 @@ function createFreshSession(sessionId: string): DemoSessionState {
 
   const fresh: DemoSessionState = {
     sessionId,
-    createdAt: new Date().toISOString(),
+    createdAt,
     cases,
     opinions,
     credentials: {},
