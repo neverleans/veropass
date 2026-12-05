@@ -353,8 +353,8 @@ export function createBlankInvestorCase(): InvestorCase {
       en: "New Onboarding from Scratch",
     },
     scenarioDescription: {
-      pt: "Cadastro limpo criado sob demanda para testar CPF Mod-11, CEP real (ViaCEP), OCR local e fluxo completo.",
-      en: "Clean blank case created on demand to test Mod-11 CPF, live ViaCEP lookup, local OCR, and full review flow.",
+      pt: "Cadastro limpo criado sob demanda para testar validação real de CPF, CEP ao vivo (ViaCEP), OCR local e fluxo completo.",
+      en: "Clean blank case created on demand to test live CPF check-digit validation, real ViaCEP lookup, local OCR, and full review flow.",
     },
     status: "draft",
     currentStep: 1,

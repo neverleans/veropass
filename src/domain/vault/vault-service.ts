@@ -446,10 +446,10 @@ export function searchVaultNaturalLanguage(
     return { doc, latest: doc.versions[doc.versions.length - 1] };
   };
 
-  // 0. Guard explicit out-of-scope questions (weather, stock quotes, investment advice)
+  // 0. Guard explicit out-of-scope questions (weather, stock quotes, FX rates, investment advice, tourism)
   // even when they mention Brazilian cities/states like São Paulo or Rio de Janeiro.
   if (
-    /(chover|chuva|previsao do tempo|weather|forecast|temperatura|\bclima\b|preco da acao|acoes da|stock price|bitcoin|cotacao|recomendacao de investimento|investment advice)/.test(
+    /(chover|chuva|previsao do tempo|weather|forecast|temperatur[ae]|\brain(ing|y)?\b|\bsunny\b|humidity|\bclima\b|preco da acao|acoes da|stock price|buy stocks?|should i (buy|invest)|qual acao|vale a pena investir|bitcoin|cotacao|exchange rate|dollar rate|dolar hoje|recomendacao de investimento|investment advice|best (restaurants?|hotels?|stocks?|etfs?)|melhores (restaurantes|hoteis|acoes)|populac[aã]o|population|\bfutebol\b|\bsoccer\b)/.test(
       q,
     )
   ) {
@@ -675,8 +675,12 @@ export function searchVaultNaturalLanguage(
   ) {
     const addrRef = latestOf("proof_of_address");
     const taxRef = latestOf("tax_origin");
-    const hasMismatch = addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false;
+    const isAddrRejected = addrRef?.latest.status === "rejected";
+    const hasMismatch =
+      !isAddrRejected &&
+      (addrRef?.latest.extractedFields.some((f) => !f.matchesForm) ?? false);
     const highDeposit = investorCase.form.estimatedInitialDepositUsd >= 50000;
+    const openReqs = (investorCase.resubmissionRequests ?? []).filter((r) => !r.resolved).length;
     const citations: VaultSearchCitation[] = [];
     if (addrRef) {
       citations.push({
@@ -684,7 +688,11 @@ export function searchVaultNaturalLanguage(
         fileName: addrRef.latest.fileName,
         category: "proof_of_address",
         version: addrRef.latest.version,
-        excerpt: hasMismatch ? "divergência de endereço detectada" : `status=${addrRef.latest.status}`,
+        excerpt: isAddrRejected
+          ? "comprovante rejeitado/ilegível (reenvio necessário)"
+          : hasMismatch
+            ? "divergência de endereço detectada"
+            : `status=${addrRef.latest.status}`,
       });
     }
     if (taxRef) {
@@ -696,12 +704,18 @@ export function searchVaultNaturalLanguage(
         excerpt: `deposit=US$${investorCase.form.estimatedInitialDepositUsd} · pepSelfDeclared=${investorCase.form.pepSelfDeclared}`,
       });
     }
+    const docStatusPt = isAddrRejected
+      ? "Comprovante de residência: rejeitado/ilegível (reenvio obrigatório)"
+      : `Divergência de endereço no cofre: ${hasMismatch ? "Sim (exige revisão humana)" : "Não"}`;
+    const docStatusEn = isAddrRejected
+      ? "Proof of address: rejected/unreadable (re-upload required)"
+      : `Vault address mismatch: ${hasMismatch ? "Yes (requires human review)" : "No"}`;
     return {
       query: rawQuery,
       answered: true,
       answer: {
-        pt: `PEP autodeclarado: ${investorCase.form.pepSelfDeclared ? "Sim" : "Não"} · Divergência de endereço no cofre: ${hasMismatch ? "Sim (exige revisão humana)" : "Não"} · Aporte elevado (>= US$ 50 mil): ${highDeposit ? "Sim" : "Não"}.${investorCase.divergenceExplanation ? ` Justificativa do investidor registrada (${investorCase.divergenceExplanation.kind === "two_residences" ? "duas residências" : "mudança recente"}).` : ""}`,
-        en: `Self-declared PEP: ${investorCase.form.pepSelfDeclared ? "Yes" : "No"} · Vault address mismatch: ${hasMismatch ? "Yes (requires human review)" : "No"} · High deposit (>= US$ 50k): ${highDeposit ? "Yes" : "No"}.${investorCase.divergenceExplanation ? ` Investor explanation on file (${investorCase.divergenceExplanation.kind === "two_residences" ? "two residences" : "moved recently"}).` : ""}`,
+        pt: `PEP autodeclarado: ${investorCase.form.pepSelfDeclared ? "Sim" : "Não"} · ${docStatusPt} · Aporte elevado (>= US$ 50 mil): ${highDeposit ? "Sim" : "Não"}${openReqs > 0 ? ` · Pedidos de reenvio abertos: ${openReqs}` : ""}.${investorCase.divergenceExplanation ? ` Justificativa do investidor registrada (${investorCase.divergenceExplanation.kind === "two_residences" ? "duas residências" : "mudança recente"}).` : ""}`,
+        en: `Self-declared PEP: ${investorCase.form.pepSelfDeclared ? "Yes" : "No"} · ${docStatusEn} · High deposit (>= US$ 50k): ${highDeposit ? "Yes" : "No"}${openReqs > 0 ? ` · Open resubmission requests: ${openReqs}` : ""}.${investorCase.divergenceExplanation ? ` Investor explanation on file (${investorCase.divergenceExplanation.kind === "two_residences" ? "two residences" : "moved recently"}).` : ""}`,
       },
       citations,
     };

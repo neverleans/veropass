@@ -82,6 +82,7 @@ export function VeroPassApp() {
   const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
   const [resetting, setResetting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [scannedVerifyHash, setScannedVerifyHash] = useState<string | null>(null);
 
   const dict = locale === "pt" ? ptDict : enDict;
   const tokenCacheRef = useRef<Record<string, string>>({});
@@ -175,15 +176,20 @@ export function VeroPassApp() {
       // Ignore storage errors in restricted environments
     }
 
-    const browserLang = (
-      window.navigator.language ||
-      window.navigator.languages?.[0] ||
-      ""
-    ).toLowerCase();
-    if (browserLang.startsWith("pt")) {
-      setLocale("pt");
-    } else if (browserLang.startsWith("en")) {
-      setLocale("en");
+    const preferredLangs =
+      window.navigator.languages && window.navigator.languages.length > 0
+        ? Array.from(window.navigator.languages)
+        : [window.navigator.language || ""];
+    for (const rawLang of preferredLangs) {
+      const lower = rawLang.trim().toLowerCase();
+      if (lower.startsWith("pt")) {
+        setLocale("pt");
+        return;
+      }
+      if (lower.startsWith("en")) {
+        setLocale("en");
+        return;
+      }
     }
   }, []);
 
@@ -329,6 +335,8 @@ export function VeroPassApp() {
         }
         setProfileId(validProfile);
         if (urlVerify) {
+          const cleanVerify = /^0x[a-fA-F0-9]{4,66}$/.test(urlVerify) ? urlVerify : null;
+          setScannedVerifyHash(cleanVerify);
           setPage("passport");
         } else {
           setPage("onboarding");
@@ -421,6 +429,15 @@ export function VeroPassApp() {
           },
         });
       }
+      if (!res.ok) {
+        flashToast(
+          locale === "pt"
+            ? "Não foi possível restaurar a sessão agora. Tente novamente."
+            : "Could not reset the demo session right now. Please try again.",
+        );
+        return;
+      }
+      setScannedVerifyHash(null);
       setProfileId("TESTE-001");
       await fetchState("TESTE-001", sessionId);
       setResetDialogOpen(false);
@@ -909,6 +926,7 @@ export function VeroPassApp() {
                   activeCase={state.activeCase}
                   credential={state.credential}
                   auditLog={state.auditLog}
+                  scannedVerifyHash={scannedVerifyHash}
                   onVerifySelective={handleVerifySelective}
                   onShareMultiCounterparty={handleShareMultiCounterparty}
                   onNavigateTab={handleLegacyNavigate}

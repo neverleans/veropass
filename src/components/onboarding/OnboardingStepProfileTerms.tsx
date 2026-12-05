@@ -6,6 +6,8 @@ import type { InvestorFormData, LegalGlossaryTerm, Locale } from "@/domain/onboa
 import { INCOME_BAND_LABELS, SOURCE_OF_FUNDS_LABELS } from "@/domain/onboarding/labels";
 import type { ValidationIssue } from "@/domain/onboarding/validators";
 
+export type W8QuizOptionId = "tax_non_us" | "bank_loan" | "cancel_cpf";
+
 interface Props {
   step: 4 | 5;
   locale: Locale;
@@ -13,10 +15,10 @@ interface Props {
   form: InvestorFormData;
   issues?: ValidationIssue[];
   legalGlossary: LegalGlossaryTerm[];
+  quizChoice?: W8QuizOptionId | null;
+  onChangeQuizChoice?: (next: W8QuizOptionId) => void;
   onChangeForm: (next: InvestorFormData) => void;
 }
-
-type W8QuizOptionId = "tax_non_us" | "bank_loan" | "cancel_cpf";
 
 const W8_QUIZ_OPTIONS: Array<{
   id: W8QuizOptionId;
@@ -59,14 +61,22 @@ export function OnboardingStepProfileTerms({
   form,
   issues = [],
   legalGlossary,
+  quizChoice: controlledQuizChoice,
+  onChangeQuizChoice,
   onChangeForm,
 }: Props) {
   const isPt = locale === "pt";
   const depositIssue = issues.find((i) => i.field === "estimatedInitialDepositUsd");
-  // Pre-confirmed for pre-filled demo cases (TESTE-001..003), interactive on blank onboarding (TESTE-004)
-  const [quizChoice, setQuizChoice] = useState<W8QuizOptionId | null>(() =>
+  // Controlled from OnboardingFlow (persists across Step 5 -> Step 6 -> Step 5 & resets on profile switch/demo reset)
+  const [localQuizChoice, setLocalQuizChoice] = useState<W8QuizOptionId | null>(() =>
     form.understoodEnglishTerms ? "tax_non_us" : null,
   );
+  const quizChoice =
+    controlledQuizChoice !== undefined ? controlledQuizChoice : localQuizChoice;
+  const setQuizChoice = (next: W8QuizOptionId) => {
+    if (onChangeQuizChoice) onChangeQuizChoice(next);
+    else setLocalQuizChoice(next);
+  };
 
   if (step === 4) {
     return (
@@ -298,7 +308,7 @@ export function OnboardingStepProfileTerms({
           <div
             data-testid="w8ben-quiz-feedback"
             role="status"
-            className="flex items-start gap-2 rounded-lg bg-[var(--vp-warn-soft)] px-3 py-2 text-xs text-[var(--vp-warn)]"
+            className="flex items-start gap-2 rounded-lg bg-[var(--vp-warn-soft)] px-3 py-2 text-xs text-[var(--vp-warn-text)]"
           >
             <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>

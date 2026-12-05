@@ -11,6 +11,19 @@ export async function POST(request: Request) {
     );
   }
 
+  if (resolved.actor.role === "verifier") {
+    return NextResponse.json(
+      {
+        code: "ROLE_FORBIDDEN",
+        error: {
+          pt: "Acesso negado (403): verificadores externos (Zero-PII) têm acesso somente leitura e não podem apagar a sessão.",
+          en: "Access denied (403): external Zero-PII verifiers are read-only and cannot reset the demo session.",
+        },
+      },
+      { status: 403 },
+    );
+  }
+
   const fresh = resetDemoSession(resolved.sessionId);
   return attachSessionStateHeader(
     NextResponse.json({

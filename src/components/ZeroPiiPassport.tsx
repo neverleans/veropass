@@ -38,6 +38,7 @@ interface Props {
   activeCase: InvestorCase;
   credential: IssuedSdJwtCredential | null;
   auditLog?: AuditLogEntry[];
+  scannedVerifyHash?: string | null;
   onVerifySelective: (
     selectedClaims: SelectableClaimKey[],
     tamperMode?: TamperMode,
@@ -75,6 +76,7 @@ export function ZeroPiiPassport({
   activeCase,
   credential,
   auditLog = [],
+  scannedVerifyHash = null,
   onVerifySelective,
   onShareMultiCounterparty,
   onNavigateTab,
@@ -197,6 +199,41 @@ export function ZeroPiiPassport({
                 ? `A credencial SD-JWT Zero-PII de ${activeCase.code} só é emitida depois da aprovação de um analista humano (princípio PAUSE).`
                 : `The Zero-PII SD-JWT credential for ${activeCase.code} is issued only after approval by a human analyst (PAUSE principle).`}
         </p>
+
+        {scannedVerifyHash && !isRevokedOrRejected && (
+          <div
+            data-testid="passport-scanned-verify-notice"
+            className="mt-1 flex w-full max-w-lg flex-col gap-2 rounded-xl border border-[var(--vp-border-strong)] bg-[var(--vp-bg)] px-4 py-3 text-left text-xs"
+          >
+            <span className="font-mono text-[11px] font-semibold text-[var(--vp-accent-text)]">
+              {isPt
+                ? `QR Code Zero-PII detectado · compromisso ${scannedVerifyHash}…`
+                : `Zero-PII QR link detected · commitment ${scannedVerifyHash}…`}
+            </span>
+            <p className="leading-relaxed text-[var(--vp-text-secondary)]">
+              {isPt
+                ? "Esta demo pública não armazena PII em banco central — cada navegador mantém uma sessão isolada e volátil. Aprove o perfil abaixo para emitir e verificar o SD-JWT neste dispositivo, ou inspecione o contrato público na Base Sepolia."
+                : "This public demo stores zero PII in a central database — each browser runs an isolated volatile session. Approve the profile below to issue and verify the SD-JWT on this device, or inspect the public Base Sepolia contract directly."}
+            </p>
+            {onChainStatus?.explorerUrl && (
+              <a
+                data-testid="passport-pending-blockscout-link"
+                href={onChainStatus.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex w-fit items-center gap-1.5 font-mono text-[11px] font-semibold text-[var(--vp-accent-text)] hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>
+                  {isPt
+                    ? "Ver contrato verificado na Base Sepolia (Blockscout)"
+                    : "Inspect verified Base Sepolia contract (Blockscout)"}
+                </span>
+              </a>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => onNavigateTab("analyst")}
@@ -311,7 +348,7 @@ export function ZeroPiiPassport({
           >
             <QrCodeSvg
               value={qrVerifyUrl}
-              size={88}
+              size={104}
               label={
                 isPt
                   ? `QR Code de verificação Zero-PII de ${activeCase.code}`

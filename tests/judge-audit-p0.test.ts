@@ -13,6 +13,7 @@ import {
 import { createSyntheticCases } from "@/domain/onboarding/synthetic-profiles";
 import { runComplianceOpinionAgent } from "@/domain/compliance-agent/agent";
 import { searchVaultNaturalLanguage } from "@/domain/vault/vault-service";
+import { generateQrMatrix } from "@/domain/credentials/qr-svg";
 
 describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout, Gemini Failover & Vault NL", () => {
   it("scopes GET /api/demo/state allProfiles strictly to [investorCase] for investor role and blocks verifier with 403", async () => {
@@ -77,6 +78,29 @@ describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout
     );
     expect(verifierRes.status).toBe(403);
     expect((await verifierRes.json()).code).toBe("ROLE_FORBIDDEN");
+
+    // 3b. Unauthorized investor or verifier with ?profileId=TESTE-004&create=1 MUST be rejected BEFORE mutating session
+    const unauthCreateInv = await getDemoState(
+      new Request("http://localhost/api/demo/state?profileId=TESTE-004&create=1", {
+        headers: {
+          "x-veropass-session": sessionId,
+          "x-veropass-token": investorOneToken,
+        },
+      }),
+    );
+    expect(unauthCreateInv.status).toBe(403);
+    expect(getOrCreateDemoSession(sessionId).cases["TESTE-004"]).toBeUndefined();
+
+    const unauthCreateVer = await getDemoState(
+      new Request("http://localhost/api/demo/state?profileId=TESTE-004&create=1", {
+        headers: {
+          "x-veropass-session": sessionId,
+          "x-veropass-token": verifierToken,
+        },
+      }),
+    );
+    expect(unauthCreateVer.status).toBe(403);
+    expect(getOrCreateDemoSession(sessionId).cases["TESTE-004"]).toBeUndefined();
 
     // 4. Analyst continues receiving full allProfiles queue (3 profiles)
     const analystRes = await getDemoState(
@@ -146,6 +170,25 @@ describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout
     );
     expect(tamperedRes.status).toBe(401);
     expect((await tamperedRes.json()).code).toBe("TAMPERED_TOKEN");
+    expect(getOrCreateDemoSession(sessionId).cases["TESTE-001"].status).toBe("approved");
+
+    // 2b. External read-only verifier token -> 403 ROLE_FORBIDDEN & state untouched
+    const verifierToken = issueSignedActorToken({
+      sessionId,
+      role: "verifier",
+      displayName: "External Fund Verifier",
+    });
+    const verifierResetRes = await resetDemo(
+      new Request("http://localhost/api/demo/reset", {
+        method: "POST",
+        headers: {
+          "x-veropass-session": sessionId,
+          "x-veropass-token": verifierToken,
+        },
+      }),
+    );
+    expect(verifierResetRes.status).toBe(403);
+    expect((await verifierResetRes.json()).code).toBe("ROLE_FORBIDDEN");
     expect(getOrCreateDemoSession(sessionId).cases["TESTE-001"].status).toBe("approved");
 
     // 3. Valid signed token -> 200 & session wiped cleanly
@@ -259,12 +302,11 @@ describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout
       expect(String(fetchSpy.mock.calls[0][0])).toContain("gemini-2.5-flash:generateContent");
       expect(String(fetchSpy.mock.calls[1][0])).toContain("gemini-2.5-flash-lite:generateContent");
 
-      // Scenario B: Primary times out -> first fallback returns 503 -> second fallback succeeds
+      // Scenario B: Primary throws cross-realm TimeoutError object -> first fallback returns 503 -> second fallback succeeds with thinkingConfig disabled
       fetchSpy.mockClear();
-      const timeoutErr = new Error("Aborted due to timeout");
-      timeoutErr.name = "TimeoutError";
+      const crossRealmTimeout = { name: "TimeoutError", message: "The operation was aborted due to timeout" };
       fetchSpy
-        .mockRejectedValueOnce(timeoutErr)
+        .mockRejectedValueOnce(crossRealmTimeout)
         .mockResolvedValueOnce(new Response("Overloaded", { status: 503 }))
         .mockResolvedValueOnce(
           new Response(okPayload, { status: 200, headers: { "content-type": "application/json" } }),
@@ -274,6 +316,8 @@ describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout
       expect(resTimeout.engineMode).toBe("llm_assisted");
       expect(getLastLlmDiagnostic()).toBe("ok");
       expect(String(fetchSpy.mock.calls[2][0])).toContain("gemini-flash-lite-latest:generateContent");
+      const aliasBody = JSON.parse(String(fetchSpy.mock.calls[2][1]?.body));
+      expect(aliasBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 
       // Scenario C: All aliases return 503 -> clean Zero-SPOF deterministic fallback, NEVER calls gemini-2.0-flash
       fetchSpy.mockClear();
@@ -326,15 +370,103 @@ describe("Judge Audit P0: Security Scoping, Reset 401, OWASP Headers, Blockscout
       ).toBe(true);
     }
 
-    // Out-of-scope queries mentioning cities MUST still abstain honestly
+    // Out-of-scope queries mentioning cities (PT & EN) or FX/stocks MUST still abstain honestly
     for (const outOfScope of [
       "Vai chover amanhã em São Paulo?",
       "What is the weather in Rio de Janeiro?",
+      "What is the temperature in São Paulo?",
+      "Is it raining in Rio de Janeiro?",
+      "Dollar exchange rate today?",
       "Qual o preço da ação da Apple?",
     ]) {
       const res = searchVaultNaturalLanguage(t3, outOfScope);
       expect(res.answered, `Out-of-scope query "${outOfScope}" must abstain`).toBe(false);
       expect(res.citations).toHaveLength(0);
     }
+
+    // TESTE-002 (rejected/cropped utility bill): risk query must report rejected/unreadable doc, NOT address mismatch
+    const t2 = cases["TESTE-002"];
+    const t2Risks = searchVaultNaturalLanguage(t2, "What are the main risks on this case?");
+    expect(t2Risks.answered).toBe(true);
+    expect(t2Risks.answer.en).toContain("rejected/unreadable");
+    expect(t2Risks.answer.en).not.toContain("Vault address mismatch: Yes");
+    expect(t2Risks.answer.pt).toContain("rejeitado/ilegível");
+  });
+
+  it("encodes clickable HTTPS Passport verification URL into a mathematically valid ISO/IEC 18004 QR code (0 Reed-Solomon syndrome errors)", () => {
+    const payload = "https://veropass.vercel.app/?profile=TESTE-001&verify=0x1234567890ab";
+    const qr = generateQrMatrix(payload);
+    expect(qr.version).toBe(4);
+    expect(qr.size).toBe(33);
+
+    const n = qr.size;
+    const func = Array.from({ length: n }, () => Array<boolean>(n).fill(false));
+    const markRect = (r0: number, c0: number, r1: number, c1: number) => {
+      for (let r = Math.max(0, r0); r <= Math.min(n - 1, r1); r++) {
+        for (let c = Math.max(0, c0); c <= Math.min(n - 1, c1); c++) func[r][c] = true;
+      }
+    };
+    markRect(0, 0, 8, 8);
+    markRect(0, n - 8, 8, n - 1);
+    markRect(n - 8, 0, n - 1, 8);
+    for (let i = 0; i < n; i++) {
+      func[6][i] = true;
+      func[i][6] = true;
+    }
+    markRect(24, 24, 28, 28); // Version 4 alignment pattern at (26, 26)
+
+    const bits: number[] = [];
+    let up = true;
+    for (let col = n - 1; col >= 1; col -= 2) {
+      if (col === 6) col = 5;
+      for (let i = 0; i < n; i++) {
+        const r = up ? n - 1 - i : i;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (func[r][c]) continue;
+          let bit = qr.modules[r][c] ? 1 : 0;
+          if ((r + c) % 2 === 0) bit ^= 1;
+          bits.push(bit);
+        }
+      }
+      up = !up;
+    }
+    const cw = new Uint8Array(Math.floor(bits.length / 8));
+    for (let i = 0; i < cw.length; i++) {
+      let b = 0;
+      for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
+      cw[i] = b;
+    }
+    expect(cw.length).toBe(100);
+
+    // Independent GF(256) Reed-Solomon syndrome verification (20 EC codewords -> all 20 syndromes must be 0)
+    const exp = new Uint8Array(512);
+    const log = new Uint8Array(256);
+    for (let i = 0, x = 1; i < 255; i++) {
+      exp[i] = x;
+      log[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) exp[i] = exp[i - 255];
+    const mul = (a: number, b: number) => (a && b ? exp[log[a] + log[b]] : 0);
+
+    for (let s = 0; s < 20; s++) {
+      let syndrome = 0;
+      for (let i = 0; i < 100; i++) {
+        syndrome = mul(syndrome, exp[s]) ^ cw[i];
+      }
+      expect(syndrome, `Reed-Solomon syndrome ${s} must be 0`).toBe(0);
+    }
+
+    // Byte-mode payload decode
+    expect((cw[0] >> 4) & 0xf).toBe(0b0100);
+    const len = ((cw[0] & 0xf) << 4) | ((cw[1] >> 4) & 0xf);
+    expect(len).toBe(payload.length);
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = ((cw[1 + i] & 0xf) << 4) | ((cw[2 + i] >> 4) & 0xf);
+    }
+    expect(new TextDecoder().decode(bytes)).toBe(payload);
   });
 });

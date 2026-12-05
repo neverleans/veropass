@@ -10,7 +10,7 @@
   <a href="https://veropass.vercel.app/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-veropass.vercel.app-10b981?style=flat-square" /></a>
   <img alt="HackLab Glina 2026" src="https://img.shields.io/badge/HackLab%20Glina%202026-Challenge%2004-06b6d4?style=flat-square" />
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT%20(40%2F40%20Permissive)-22c55e?style=flat-square" />
-  <img alt="Tests" src="https://img.shields.io/badge/Vitest%2051%2F51%20%7C%20Playwright%2012%2F12-passing-10b981?style=flat-square" />
+  <img alt="Tests" src="https://img.shields.io/badge/Vitest%2052%2F52%20%7C%20Playwright%2012%2F12-passing-10b981?style=flat-square" />
   <img alt="Bilingual" src="https://img.shields.io/badge/i18n-Auto%20PT--BR%20%7C%20EN-6366f1?style=flat-square" />
 </p>
 
@@ -175,14 +175,14 @@ VeroPass itself is released under the **MIT License**. Running `pnpm audit:licen
 
 ---
 
-## Validation & Automated Quality Gates (63 Passing Tests)
+## Validation & Automated Quality Gates (64 Passing Tests)
 
 Every change is verified against all 5 automated gates:
 
 ```bash
 pnpm audit:licenses   # 40/40 active runtime packages 100% permissive (zero GPL/LGPL/AGPL)
 pnpm typecheck        # Strict TypeScript 5.8 (0 errors)
-pnpm test             # 12 Vitest suites / 51 unit, security, OWASP, Blockscout, Gemini failover, i18n, QR, tamper & serverless tests
+pnpm test             # 12 Vitest suites / 52 unit, security, OWASP, Blockscout, Gemini failover, i18n, ISO 18004 QR decode, tamper & serverless tests
 pnpm build            # Optimized Next.js 15 production build
 pnpm test:e2e         # 12 Playwright Chromium E2E flows (OWASP headers, reset 401, ?lang=en & en-US auto-English, Blockscout + HTTPS QR, W-8BEN check, full TESTE-004 + ViaCEP + OCR thumb, WCAG AA Dark/Light, mobile 390x844)
 ```

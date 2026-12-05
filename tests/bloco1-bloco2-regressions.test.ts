@@ -491,7 +491,10 @@ describe("Bloco 1 & Bloco 2 Regressions: Domain Fixes, Security, Tamper Proof & 
     const t1 = cases["TESTE-001"];
     const baseOpinion = runComplianceOpinionAgent(t1);
     const baseSearchFastPath = searchVaultNaturalLanguage(t1, "Resumo completo");
-    const baseSearchOpenEnded = searchVaultNaturalLanguage(t1, "Onde ela mora atualmente?");
+    const openEndedQuery = "A cliente informou profissão ou vínculo empregatício específico?";
+    const baseSearchOpenEnded = searchVaultNaturalLanguage(t1, openEndedQuery);
+    // Ensure this query genuinely abstains deterministically so Step 2b truly exercises the LLM path
+    expect(baseSearchOpenEnded.answered).toBe(false);
 
     const prevKey = process.env.GEMINI_API_KEY;
     const prevModel = process.env.GEMINI_MODEL;
@@ -563,18 +566,22 @@ describe("Bloco 1 & Bloco 2 Regressions: Domain Fixes, Security, Tamper Proof & 
         ),
       );
 
+      const callsBeforeOpenEnded = fetchSpy.mock.calls.length;
       const enrichedSearch = await maybeEnrichVaultSearch(
         t1,
-        "Onde ela mora atualmente?",
+        openEndedQuery,
         baseSearchOpenEnded,
       );
+      expect(fetchSpy.mock.calls.length).toBe(callsBeforeOpenEnded + 1);
       expect(enrichedSearch.answered).toBe(true);
       expect(enrichedSearch.citations).toHaveLength(1);
       expect(enrichedSearch.citations[0].category).toBe("proof_of_address");
 
-      // 3. HTTP 500 -> silent Zero-SPOF deterministic fallback
+      // 3. HTTP 500 -> silent Zero-SPOF deterministic fallback (must actually consume the 500 mock)
+      const callsBefore500 = fetchSpy.mock.calls.length;
       fetchSpy.mockResolvedValueOnce(new Response("Upstream error", { status: 500 }));
       const fallbackOp = await maybeEnrichComplianceOpinion(t1, baseOpinion);
+      expect(fetchSpy.mock.calls.length).toBe(callsBefore500 + 1);
       expect(fallbackOp.engineMode).toBe("deterministic_verified");
     } finally {
       fetchSpy.mockRestore();
