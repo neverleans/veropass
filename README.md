@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://veropass.vercel.app/"><img alt="Live Demo" src="https://img.shields.io/badge/Live%20Demo-veropass.vercel.app-10b981?style=flat-square" /></a>
-  <a href="https://www.youtube.com/watch?v=O28TEcUtvKo"><img alt="Watch Pitch V2 (1m41s)" src="https://img.shields.io/badge/Pitch%20Video-YouTube%20(1m41s)-ef4444?style=flat-square&logo=youtube&logoColor=white" /></a>
+  <a href="https://www.youtube.com/watch?v=Xl3FMQTrFMw"><img alt="Watch Pitch V2 (1m41s · 4K)" src="https://img.shields.io/badge/Pitch%20Video-YouTube%204K%20(1m41s)-ef4444?style=flat-square&logo=youtube&logoColor=white" /></a>
   <img alt="HackLab Glina 2026" src="https://img.shields.io/badge/HackLab%20Glina%202026-Challenge%2004-06b6d4?style=flat-square" />
   <img alt="License MIT" src="https://img.shields.io/badge/License-MIT%20(40%2F40%20Permissive)-22c55e?style=flat-square" />
   <img alt="Tests" src="https://img.shields.io/badge/Vitest%2052%2F52%20%7C%20Playwright%2012%2F12-passing-10b981?style=flat-square" />
@@ -22,7 +22,7 @@
 # VeroPass — Verify Once in Under 5 Minutes, Invest Globally Without Re-Uploading PII
 
 > **Live Demo (Zero Login · Auto-Detects EN / PT-BR):** **[https://veropass.vercel.app/](https://veropass.vercel.app/)** *(force English: [`/?lang=en`](https://veropass.vercel.app/?lang=en))*  
-> **Product Pitch Video (1m41s · PT-BR Audio + EN Subtitles):** **[Watch on YouTube](https://www.youtube.com/watch?v=O28TEcUtvKo)**  
+> **Product Pitch Video (1m41s · 4K · PT-BR Audio + EN Subtitles):** **[Watch on YouTube](https://www.youtube.com/watch?v=Xl3FMQTrFMw)**  
 > **Verified Base Sepolia Contract (Blockscout):** **[`0x64b808959264a75F88742847598f2F134935057a`](https://base-sepolia.blockscout.com/address/0x64b808959264a75F88742847598f2F134935057a?tab=contract)**  
 > **HackLab Glina 2026 · Desafio 04 (`04 · Onboarding em 5 minutos`)** · Built by **Lucas Ventavele Ribeiro** · MIT License
 
