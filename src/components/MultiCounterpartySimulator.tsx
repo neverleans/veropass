@@ -98,7 +98,7 @@ export function MultiCounterpartySimulator({
             {bundle.results.map(({ counterparty, verification, presentationPreview }) => (
               <div
                 key={counterparty.id}
-                className="flex flex-col justify-between rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4"
+                className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[var(--vp-border)] bg-[var(--vp-bg)] p-4"
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
