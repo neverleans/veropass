@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Lucas Ventavele Ribeiro" }],
   openGraph: {
     type: "website",
+    url: "/",
     siteName: "VeroPass",
     locale: "pt_BR",
     alternateLocale: ["en_US"],
@@ -43,8 +44,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/brand/veropass-og.jpg",
-        width: 1376,
-        height: 768,
+        width: 1200,
+        height: 630,
         alt: "VeroPass — Onboarding Internacional em 5 Minutos (HackLab Glina 2026 · Desafio 04)",
       },
     ],
